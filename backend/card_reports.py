@@ -177,7 +177,8 @@ def split_category(s) -> list[str]:
     """'Food & Beverage > Dining' or 'Food & Beverage › Dining › Delivery' → its parts."""
     if not isinstance(s, str):
         raise ReportError("Each category is text such as 'Food & Beverage > Dining'.")
-    return [p.strip() for p in re.split(r"\s*[>›]\s*", s.strip())]
+    # Split on the separator alone and strip after: no backtracking on long runs of spaces.
+    return [p.strip() for p in re.split(r"[>›]", s[:400])]
 
 
 def window(spec: Spec, today: date) -> list[tuple[int, int]]:

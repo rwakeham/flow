@@ -1570,8 +1570,8 @@ def _run_reports(db: Session, reports: list[CardReport], today: DateType) -> lis
             spec = card_reports.Spec.from_json(json.loads(r.spec_json))
             out.append({**d, "spec": spec.to_json(),
                         "result": card_reports.compute(spec, ld.rows, today, ld.coverage, labels)})
-        except (ValueError, TypeError) as exc:      # ReportError is a ValueError, and so is bad JSON
-            out.append({**d, "spec": None, "result": None, "error": str(exc)[:200]})
+        except (ValueError, TypeError):      # ReportError is a ValueError, and so is bad JSON
+            out.append({**d, "spec": None, "result": None, "error": "its saved settings are not a report Flow can run"})
     return out
 
 

@@ -474,6 +474,7 @@ button:hover { background: var(--surface2); }
 }
 </style>
 <link rel="stylesheet" href="/static/cards.css">
+<link rel="stylesheet" href="/static/reports.css">
 <link rel="stylesheet" href="/static/ask.css">
 <link rel="stylesheet" href="/static/importprofiles.css">
 <link rel="stylesheet" href="/static/accounts.css">
@@ -3462,6 +3463,7 @@ async function doRecRejectPending(bankId) {
   if (res.ok) { await cfLoadTxns(); await renderReconcile(); }
 }
 </script>
+<script src="/static/reports.js"></script>
 <script src="/static/cards.js"></script>
 <script src="/static/importprofiles.js"></script>
 

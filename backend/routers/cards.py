@@ -14,7 +14,7 @@ import json
 from collections import Counter
 from datetime import date as DateType
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, text
@@ -27,6 +27,7 @@ import card_import
 import import_profile as ip
 import card_amount_rules
 import card_recurring
+import card_reports
 import card_rules
 import card_taxonomy
 import cash_flow
@@ -38,7 +39,7 @@ from database import SessionLocal, get_db
 import import_profile_resolve
 from models import (
     CategoryRename,
-    AiRequestLog, CardAccount, CardAmountRule, CardImport, CardInsightReport, CardManualRecurring,
+    AiRequestLog, CardAccount, CardAmountRule, CardImport, CardInsightReport, CardManualRecurring, CardReport,
     CardRecurringVerdict, CustomCategory,
     CardTransaction, MerchantCategory,
 )
@@ -47,6 +48,7 @@ router = APIRouter(prefix="/api/cards", dependencies=[Depends(require_auth)])
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_ACCOUNT_IDS = 500         # card ids in one ?accounts= filter
+MAX_REPORTS = 100             # saved custom reports (Insights → Your reports)
 TXN_TYPES = {"purchase", "refund", "benefit_credit", "card_fee", "interest", "cash_advance", "payment",
              "payment_reversal", "carry_in", "balance_transfer", "adjustment"}
 
@@ -1538,6 +1540,91 @@ def get_insights(report_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Report not found")
     log_row = db.get(AiRequestLog, r.request_log_id) if r.request_log_id else None
     return _report_dict(r, db, json.loads(log_row.payload_json) if log_row else None)
+
+
+# ── Your reports (custom reports, usually made in the Assistant) ────────────
+
+class ReportBody(BaseModel):
+    spec: dict
+
+
+def _report_spec(raw: dict, db: Session) -> card_reports.Spec:
+    try:
+        spec = card_reports.Spec.from_json(raw)
+    except card_reports.ReportError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    known = {a.id for a in db.query(CardAccount.id).all()}
+    if any(c not in known for c in spec.cards):
+        raise HTTPException(status_code=422, detail="The report names a card that doesn't exist")
+    return spec
+
+
+def _run_reports(db: Session, reports: list[CardReport], today: DateType) -> list[dict]:
+    """Each saved report run over every card's current data; one that can't be read says so."""
+    ld = _load(db, None, None, None)
+    labels = card_reports.Labels(card=lambda i: ld.card_names.get(i, "(deleted card)"))
+    out = []
+    for r in reports:
+        d = {"id": r.id, "created_at": r.created_at.isoformat() if r.created_at else None}
+        try:
+            spec = card_reports.Spec.from_json(json.loads(r.spec_json))
+            out.append({**d, "spec": spec.to_json(),
+                        "result": card_reports.compute(spec, ld.rows, today, ld.coverage, labels)})
+        except (ValueError, TypeError):      # ReportError is a ValueError, and so is bad JSON
+            out.append({**d, "spec": None, "result": None, "error": "its saved settings are not a report Flow can run"})
+    return out
+
+
+def _report_today(x_flow_today: str | None) -> DateType:
+    import balance_sheet
+    return balance_sheet.client_today(x_flow_today, DateType.today())
+
+
+@router.get("/reports")
+def list_reports(x_flow_today: str | None = Header(None), db: Session = Depends(get_db)):
+    rows = db.query(CardReport).order_by(CardReport.id.desc()).all()
+    return _run_reports(db, rows, _report_today(x_flow_today))
+
+
+@router.post("/reports", status_code=201)
+def create_report(body: ReportBody, x_flow_today: str | None = Header(None), db: Session = Depends(get_db)):
+    spec = _report_spec(body.spec, db)
+    if db.query(CardReport).count() >= MAX_REPORTS:
+        raise HTTPException(status_code=409, detail=f"At most {MAX_REPORTS} saved reports: delete one first")
+    rec = CardReport(spec_json=json.dumps(spec.to_json()))
+    db.add(rec)
+    db.flush()
+    change_log.record(db, "report", "create", f"Saved report: {change_log.clip(spec.title)}", {"id": rec.id})
+    db.commit()
+    db.refresh(rec)
+    return _run_reports(db, [rec], _report_today(x_flow_today))[0]
+
+
+@router.put("/reports/{report_id}")
+def update_report(report_id: int, body: ReportBody, x_flow_today: str | None = Header(None),
+                  db: Session = Depends(get_db)):
+    rec = db.get(CardReport, report_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Report not found")
+    spec = _report_spec(body.spec, db)
+    rec.spec_json = json.dumps(spec.to_json())
+    change_log.record(db, "report", "edit", f"Report: {change_log.clip(spec.title)}", {"id": rec.id})
+    db.commit()
+    return _run_reports(db, [rec], _report_today(x_flow_today))[0]
+
+
+@router.delete("/reports/{report_id}", status_code=204)
+def delete_report(report_id: int, db: Session = Depends(get_db)):
+    rec = db.get(CardReport, report_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Report not found")
+    try:
+        title = json.loads(rec.spec_json).get("title", "")
+    except (ValueError, AttributeError):
+        title = ""
+    change_log.record(db, "report", "delete", f"Deleted report: {change_log.clip(title) or rec.id}", {"id": rec.id})
+    db.delete(rec)
+    db.commit()
 
 
 # ── Export ───────────────────────────────────────────────────────────────────

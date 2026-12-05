@@ -28,7 +28,7 @@ import ask_files
 import ask_proposals
 import card_ai
 
-PROMPT_VERSION = "ask-v7"
+PROMPT_VERSION = "ask-v8"
 MAX_ROUNDS = 5
 ROUND_MAX_TOKENS = 4000          # per round, thinking included
 MAX_INPUT_TOKENS = 120_000       # per question, cached reads included
@@ -130,9 +130,24 @@ sentence or two what you changed and what the user should check in the editor (a
 date order when the draft lists them under needs_confirmation). You cannot see, quote or total the file's \
 values; the editor's preview shows them to the user.
 
+Reports and charts
+- When the user asks for a chart, a graph, a report, or card spending compared across months or periods \
+("compare dining and groceries over the last 2 months", "chart my travel by month this year"), call \
+show_report. Flow computes its table and chart and shows them under your answer, and the user can save it \
+to Insights. You choose what it shows, never its numbers. Then answer in a sentence or two from its \
+result (the total, the largest change) without repeating the table.
+- Pick the period from the question: "last 2 months" is months 2 with include_current_month false; \
+"this year" is start_month January to end_month this month; "so far this month" includes the current \
+month. Use columns periods for "compared with before", months for a trend, total for one figure per group.
+- To change a report the user already saw ("add last year", "as a line"), call show_report again with \
+the whole report. Reports cover card spending only: answer questions about cash accounts or net worth \
+in text or a small table.
+
 Style
-- Lead with the answer. Plain text; "- " bullets and **bold** only; no headings, tables or links \
-(the app adds sources). Short dates such as "Oct 20". Be brief.
+- Lead with the answer. Plain text; "- " bullets, **bold** and, to compare a few items on a few \
+figures, a small table ("| a | b |" rows: a header row, a "|---|---|" line, then at most 15 rows of at \
+most 6 columns). No headings or links (the app adds sources). For anything by month, or a chart, call \
+show_report instead of writing a table. Short dates such as "Oct 20". Be brief.
 - If the question is not about this household's spending, cards, cash accounts, bills, \
 subscriptions, budgeting, net worth and account balances, how Flow organizes them, or how Flow's \
 numbers work, reply with exactly {OFF_TOPIC} and nothing else."""
@@ -176,8 +191,8 @@ Relevant: the household's own card spending, merchants, categories, subscription
 charges, bills, cash (checking/savings) accounts, balances and transactions, net worth and the \
 balance sheet (investment, loan and other account balances and how they changed), budgeting and ways to \
 trim spending, requests to change how Flow categorizes, names or tracks them (new categories, \
-recategorizing a merchant, rules by amount, recurring charges), how Flow's numbers or pages work, \
-and short follow-ups to the previous answer ("why?", "and last month?", "do it").
+recategorizing a merchant, rules by amount, recurring charges), tables, charts and reports of that \
+data, how Flow's numbers or pages work, and short follow-ups to the previous answer ("why?", "and last month?", "do it").
 Not relevant: general knowledge, news, coding, writing or translation, other people's finances, \
 investment, tax or legal advice, and anything else unrelated to this household's money in Flow.
 

@@ -192,11 +192,43 @@ function askInline(line) {
   return frag;
 }
 
+// A markdown pipe table ("| a | b |", a "|---|---|" line, rows), built as DOM nodes.
+const ASK_TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+function askCells(line) {
+  return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+}
+function askTable(lines) {
+  const head = askCells(lines[0]);
+  const table = askEl('table', {class: 'ask-table'});
+  const isNum = c => /\d/.test(c) && /^[-+−$€£\d,.%()\s]+$/.test(c.replace(/\*\*/g, ''));
+  const tr = askEl('tr');
+  head.forEach(c => tr.append(askEl('th', {}, askInline(c))));
+  table.append(askEl('thead', {}, tr));
+  const body = askEl('tbody');
+  lines.slice(2, 32).forEach(l => {
+    const cells = askCells(l);
+    const row = askEl('tr');
+    head.forEach((_, i) => { const c = cells[i] || ''; row.append(askEl('td', isNum(c) ? {class: 'num'} : {}, askInline(c))); });
+    body.append(row);
+  });
+  table.append(body);
+  return askEl('div', {class: 'ask-table-wrap'}, table);
+}
+
 function askFormat(text) {
   const frag = document.createDocumentFragment();
   let list = null;
-  for (const raw of text.split('\n')) {
-    const line = raw.trimEnd();
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trimEnd();
+    if (line.trim().startsWith('|') && i + 1 < lines.length && ASK_TABLE_SEP.test(lines[i + 1])) {
+      let j = i + 2;
+      while (j < lines.length && lines[j].trim().startsWith('|')) j++;
+      list = null;
+      frag.append(askTable(lines.slice(i, j)));
+      i = j - 1;
+      continue;
+    }
     const bullet = line.match(/^\s*[-•]\s+(.*)$/);
     if (bullet) {
       if (!list) { list = askEl('ul'); frag.append(list); }
@@ -277,7 +309,24 @@ function askRenderItem(m) {
 }
 
 // ── Proposals ─────────────────────────────────────────────────────────────────
+function askReportCard(m, p) {
+  // A report Flow computed for this answer: its table and chart, and Save to Insights.
+  const card = askEl('div', {class: 'ask-prop report' + (p.state === 'applied' ? ' applied' : '')},
+    askEl('div', {class: 'ask-prop-title'}, p.title), rpView(p.report, {height: 200}));
+  if (p.error) card.append(askEl('div', {class: 'ask-note error'}, p.error));
+  const row = askEl('div', {class: 'ask-prop-actions'});
+  if (p.state === 'applied') {
+    row.append(askEl('span', {class: 'ask-prop-done'}, '✓ Saved to Insights'),
+               askEl('button', {class: 'btn-sm', onclick: () => askOpenProposal(p)}, 'View'));
+  } else {
+    row.append(askEl('button', {class: 'btn-primary btn-sm', onclick: () => askApply(m, p)}, 'Save to Insights'));
+  }
+  card.append(row);
+  return card;
+}
+
 function askProposalCard(m, p) {
+  if (p.type === 'report' && p.report) return askReportCard(m, p);
   const card = askEl('div', {class: 'ask-prop' + (p.state ? ' ' + p.state : '')},
     askEl('div', {class: 'ask-prop-title'}, p.title));
   if (p.reason) card.append(askEl('div', {class: 'ask-prop-reason'}, p.reason));
@@ -340,6 +389,7 @@ function askOpenProposal(p) {
   else if (o.kind === 'subscriptions') askNavigate({section: 'cards', tab: 'subscriptions'});
   else if (o.kind === 'settings') askNavigate({section: 'cards', tab: 'settings'});
   else if (o.kind === 'payees') askNavigate({section: 'dashboard', tab: 'cashflow', payees: o.name || true});
+  else if (o.kind === 'insights') askNavigate({section: 'cards', tab: 'insights'});
 }
 
 function askRenderLog() {

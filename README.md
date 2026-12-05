@@ -73,6 +73,7 @@ Change the password under **Settings → Account** and the AI settings under **S
 - A series with no charge for about 1.6 billing periods is flagged overdue (still counted); after about two missed charges, or when you mark it **Ended**, it moves to an Ended list and stops counting toward recurring totals. A new charge brings it back
 - Analytics: overview with coverage and common period, categories (click one for its subcategories, top merchants, monthly trend and largest purchases, plus trips and travel brands for Travel and dining vs groceries for Food), monthly trends, merchants and concentration, review list, CSV export
 - **Year-end summary** (Cards → Settings → Export): a CSV for a calendar year with spending by category and subcategory, a column per month, every card, plus what was paid from the cash accounts by payee role; giving, taxes, medical, insurance and tuition are marked for tax time
+- **Your reports** (Cards → Insights): tables and charts you asked the Assistant for and saved, such as dining against groceries by month or this quarter against the last. Flow computes every number from your card spending, a report with a period like "the last 6 full months" rolls forward as you import statements, and each can be renamed, shown as bars, stacked bars, lines or a table, or deleted
 - AI insights: a short findings report written from aggregate totals only
 
 ![Cards: categorized transactions with merchant names cleaned up](docs/screenshots/cards-transactions.png)
@@ -85,6 +86,7 @@ Change the password under **Settings → Account** and the AI settings under **S
 - An **Assistant** button in the top bar opens a chat panel for questions about your card spending, cash accounts and net worth ("Where can I easily trim spending?", "Why was September so high?", "What's coming out of checking this month?", "How did my net worth change this year?"); suggestions follow the page you're on
 - Net worth answers are the Dashboard's figures: balance-sheet accounts and cash accounts by month, each account's value and change, with carried (not re-entered) values marked
 - It can also organize things: "Maple Street Studio is my pottery class, not shopping. Put it somewhere sensible." Changes come back as **proposals** (a new subcategory with its settings, a merchant's category or name, a rule by amount, a recurring charge) that you **Apply**, **Dismiss** or edit in Flow; nothing changes until you apply it
+- Ask for a **chart or report** ("compare dining and groceries over the last 2 months", "chart my travel by month this year") and Flow draws the table and chart under the answer from its own figures (Claude only chooses what to show); **Save to Insights** keeps it under Cards → Insights → Your reports. Short comparisons can also come back as a small table in the answer. Reports cover card spending
 - Answers come only from Flow's data: Claude looks up summaries Flow computes, quotes their numbers, and flags any number it can't find in the data; each answer links to the pages it used
 - "Where can I trim?" follows Flow's own ranked list: subscriptions, delivery, card fees, small frequent purchases, merchants you're spending more at, dining out and other discretionary categories
 - A count of questions asked this month (and last month); there is no limit
@@ -260,6 +262,7 @@ flow/
 │   ├── card_amount_rules.py # Categories by amount range
 │   ├── card_recurring.py # Subscription and recurring-charge detection
 │   ├── card_analytics.py # Spend analytics and the insights payload
+│   ├── card_reports.py   # Custom reports: the spec, its table and chart data
 │   ├── ask.py            # Assistant chat: topic check, lookup loop, number check
 │   ├── ask_data.py       # Assistant's summaries, trim list and lookups
 │   ├── ask_proposals.py  # Assistant's change proposals (checked; applied by you)
@@ -277,7 +280,7 @@ flow/
 │       └── backup.py     # /api/backups — backups, the daily backup's settings, encrypted copies
 ├── frontend/
 │   ├── index.html        # Single-page app (vanilla JS)
-│   └── static/           # Static assets (logo, cards.js/cards.css, ask.js/ask.css, balances.js/balances.css, cashflow.js/cashflow.css, importprofiles.js/.css, accounts.css)
+│   └── static/           # Static assets (logo, cards.js/cards.css, reports.js/reports.css, ask.js/ask.css, balances.js/balances.css, cashflow.js/cashflow.css, importprofiles.js/.css, accounts.css)
 ├── tests/
 │   └── test_deploy_script.py  # deploy.sh behaviour tests (deploys nothing)
 ├── docs/screenshots/     # README screenshots (synthetic demo data)

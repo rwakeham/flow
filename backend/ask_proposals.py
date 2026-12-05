@@ -20,12 +20,14 @@ from dataclasses import dataclass, field
 import ask_data
 import card_amount_rules
 import card_recurring
+import card_reports
 import card_taxonomy
 import import_profile as ip
 
 S = {"type": "string"}
 N = {"type": "number"}
 B = {"type": "boolean"}
+A = {"type": "array", "items": {"type": "string"}}
 
 
 def _schema(props: dict) -> dict:
@@ -105,6 +107,22 @@ TOOLS = [
                               "sign": _enum(["negative_is_out", "positive_is_out", "none"]),
                               "date_format": _enum(ip.DATE_FORMATS), "decimal": _enum([".", ","]),
                               "skip_footer_rows": N, "reason": REASON})},
+    {"name": "show_report",
+     "description": "Show the user a table and a chart of card spending under your answer. Flow computes every "
+                    "number (net spend by charge date, refunds netted); you only choose what it shows. The user "
+                    "can save it to Insights, where it stays current. group_by: none (one line), category, "
+                    "subcategory, detail, merchant or card. columns: months (one per month), periods (the months "
+                    "against the same number of months just before) or total (one column). months: how many, "
+                    "ending with last month (include_current_month false) or this month (true); start_month and "
+                    "end_month (YYYY-MM, both or neither) fix the range instead. Filters, empty for all: "
+                    "categories as 'Category', 'Category > Subcategory' or 'Category > Subcategory > Detail'; "
+                    "merchants as lookups show them; cards as aliases. top: how many groups to list (1 to 25; "
+                    "the rest are summed as Everything else). chart: bar, stacked (months only), line (months "
+                    "only) or none.",
+     "input_schema": _schema({"title": S, "group_by": _enum(card_reports.GROUP_BY),
+                              "columns": _enum(card_reports.COLUMNS), "months": N, "include_current_month": B,
+                              "start_month": S, "end_month": S, "categories": A, "merchants": A, "cards": A,
+                              "top": N, "chart": _enum(card_reports.CHARTS), "reason": REASON})},
 ]
 TOOL_NAMES = {t["name"] for t in TOOLS}
 # The data area each proposal reads (ask_data.TOOL_AREA); None = offered whatever is switched off.
@@ -141,7 +159,8 @@ def describe(name: str) -> str:
             "propose_recurring": "Preparing a recurring charge", "propose_new_detail": "Preparing a new detail",
             "propose_rename_category": "Preparing a rename",
             "propose_move_category": "Preparing a move", "propose_payee_role": "Preparing a payee role",
-            "propose_import_profile": "Preparing an import format"}.get(name, "Preparing a proposal")
+            "propose_import_profile": "Preparing an import format",
+            "show_report": "Building a report"}.get(name, "Preparing a proposal")
 
 
 def _valid(state: State, l1: str, l2: str) -> bool:
@@ -240,6 +259,12 @@ def checked_args(name: str, args: dict) -> dict:
                 raise ProposalError(f"{key} must be a number (0 for none).")
         elif spec.get("type") == "boolean":
             out[key] = v if isinstance(v, bool) else str(v).strip().lower() in ("true", "yes", "1")
+        elif spec.get("type") == "array":
+            v = [] if v is None else v
+            if not isinstance(v, list) or len(v) > card_reports.MAX_FILTER \
+                    or any(not isinstance(x, (str, int, float)) or isinstance(x, bool) for x in v):
+                raise ProposalError(f"{key} must be a list of at most {card_reports.MAX_FILTER} names.")
+            out[key] = [str(x) for x in v]
         elif spec.get("type") == "object":
             if not isinstance(v, dict):
                 raise ProposalError(f"{key} must be an object.")
@@ -259,13 +284,20 @@ def run(name: str, args: dict, data: ask_data.AskData, state: State) -> tuple[st
     p = {"propose_new_subcategory": _new_subcategory, "propose_merchant_category": _merchant_category,
          "propose_amount_rule": _amount_rule, "propose_recurring": _recurring, "propose_new_detail": _new_detail,
          "propose_rename_category": _rename_category, "propose_move_category": _move_category,
-         "propose_payee_role": _payee_role, "propose_import_profile": _import_profile}[name](args, data, state)
+         "propose_payee_role": _payee_role, "propose_import_profile": _import_profile,
+         "show_report": _report}[name](args, data, state)
+    for_model = p.pop("for_model", None)
     p["id"] = len(state.proposals) + 1
     p["reason"] = (args.get("reason") or "").strip()[:200]
     state.proposals.append(p)
     told = {"proposal": p["id"], "shown_to_user": True, "applied": False, "summary": p["title"],
             "details": p["lines"],
             "note": "Nothing has changed yet: the user applies or dismisses it. Do not say it is done."}
+    if for_model is not None:     # a report: its table with aliases and safe names, so the answer can quote it
+        told = {"report": p["id"], "shown_to_user": True, "saved": False, "result": ask_data.clean(for_model),
+                "note": "The user sees this table and chart under your answer and can save it to Insights; "
+                        "nothing is saved yet. Point out a figure or two (the largest change, the total) "
+                        "instead of repeating the table."}
     return json.dumps(told), p
 
 
@@ -536,3 +568,68 @@ def _import_profile(a: dict, data, state: State) -> dict:
             "import_profile": {"kind": kind, "name": name, "institution": institution, "columns": columns,
                                "amount_mode": a["amount_mode"], "sign": spec["sign"], "date_format": a["date_format"],
                                "decimal": a["decimal"], "thousands": spec["thousands"], "skip_footer_rows": footer}}
+
+
+def _report_category(text: str, data, state: State) -> list[str]:
+    parts = card_reports.split_category(text) + ["", ""]
+    l1, l2, l3 = parts[:3]
+    tree = card_taxonomy.tree()
+    if l1 not in tree:
+        raise ProposalError(f"{l1!r} is not a category. Use the categories lookup for exact names.")
+    if l2 and l2 not in tree[l1] and not any(r.cat_l1 == l1 and r.cat_l2 == l2 for r in data.rows):
+        raise ProposalError(f"{l1} has no subcategory {l2!r}. Use the categories lookup for exact names.")
+    if l3 and l3 not in _details(state, data, l1, l2):
+        raise ProposalError(f"{l2} has no detail {l3!r}. Use the categories lookup for exact names.")
+    return [l1, l2, l3]
+
+
+def _report_merchant(name: str, data) -> str:
+    """The canonical merchant (or parent brand) a lookup's merchant name stands for."""
+    n = name.strip().lower()
+    if not n or n == ask_data.WITHHELD:
+        raise ProposalError("Name merchants as the lookups show them; withheld names can't be used in a report.")
+    rows = ask_data.spend(data.rows)
+    hit = next((r.canonical_merchant for r in rows
+                if r.canonical_merchant.lower() == n or data.safe(r.canonical_merchant).lower() == n), None)
+    hit = hit or next((r.merchant_family for r in rows if (r.merchant_family or "").lower() == n), None)
+    if hit is None:
+        raise ProposalError(f"No merchant called {name!r}. Use spending_breakdown by merchant for exact names.")
+    return hit
+
+
+def _report(a: dict, data, state: State) -> dict:
+    """A report spec checked against the data, with its table computed twice: real names for the user's
+    card, aliases and safe names for Claude."""
+    cards = []
+    for alias in a["cards"]:
+        c = data.card_by_alias(alias)
+        if c is None:
+            raise ProposalError(f"No card called {alias!r}. Cards: {', '.join(x.alias for x in data.cards) or 'none'}.")
+        cards.append(c.id)
+    fixed = bool(a["start_month"].strip() or a["end_month"].strip())
+    raw = {"title": ask_data.unalias(a["title"], data.alias_map()), "group_by": a["group_by"],
+           "columns": a["columns"], "months": a["months"] or (1 if fixed else 6),
+           "include_current": a["include_current_month"], "start": a["start_month"].strip(),
+           "end": a["end_month"].strip(), "chart": a["chart"], "top": a["top"] or card_reports.DEFAULT_TOP,
+           "categories": [_report_category(c, data, state) for c in a["categories"]],
+           "merchants": [_report_merchant(m, data) for m in a["merchants"]], "cards": cards}
+    try:
+        spec = card_reports.Spec.from_json(raw)
+    except card_reports.ReportError as exc:
+        raise ProposalError(str(exc))
+    coverage = {c.id: (c.start, c.end) for c in data.cards if c.start and c.end}
+    real = {c.id: c.name for c in data.cards}
+    shown = card_reports.compute(spec, data.rows, data.today, coverage,
+                                 card_reports.Labels(card=lambda i: real.get(i, "?")))
+    told = card_reports.compute(spec, data.rows, data.today, coverage, card_reports.Labels(
+        card=lambda i: ask_data.card_alias(data, i), merchant=data.safe,
+        subcategory=ask_data.cat_name, detail=ask_data.detail_name))
+    told["title"] = a["title"].strip()[:card_reports.MAX_TITLE]
+    if spec.categories:     # private subcategory names never go back to Claude
+        told["filters"] = [l for l in told["filters"] if not l.startswith("Categories:")] + [
+            "Categories: " + ", ".join(c[0] if not c[1] else ask_data.cat_name(c[0], c[1]) + (f" > {c[2]}" if c[2] else "")
+                                       for c in spec.categories)]
+    return {"type": "report", "title": spec.title, "lines": [told["period"], *told["filters"]],
+            "action": "save_report", "report": shown,
+            "apply": {"method": "POST", "url": "/api/cards/reports", "body": {"spec": spec.to_json()}},
+            "open": {"kind": "insights"}, "for_model": told}

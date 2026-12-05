@@ -1,0 +1,27 @@
+/* Custom reports (static/reports.js): under an Assistant answer and in Cards → Insights → Your reports. */
+.rp-view { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rp-meta { font-size: 12px; color: var(--text-muted); }
+.rp-note { font-size: 12px; color: var(--amber, #B45309); }
+.rp-chart { position: relative; width: 100%; }
+.rp-scroll { max-width: 100%; overflow-x: auto; }
+.rp-table td:first-child { white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.rp-table td.num, .rp-table th.num { white-space: nowrap; }
+.rp-table tr.rp-total td { font-weight: 600; border-top: 2px solid var(--border); }
+.rp-up { color: var(--red, #DC2626); }
+.rp-down { color: var(--green, #16A34A); }
+
+/* In the chat */
+.ask-prop.report { border-color: var(--border); }
+.ask-prop.report .rp-view { margin-top: 6px; }
+.ask-prop.report .rp-table { font-size: 12px; }
+
+/* Insights → Your reports */
+.rp-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 18px; }
+.rp-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rp-head .grow { flex: 1; min-width: 160px; }
+.rp-head select { font-size: 12px; padding: 3px 6px; }
+.ask-table { border-collapse: collapse; font-size: 12px; margin: 4px 0 8px; }
+.ask-table th, .ask-table td { border-bottom: 1px solid var(--border); padding: 4px 8px; text-align: left; white-space: nowrap; }
+.ask-table th { font-weight: 600; color: var(--text-muted); }
+.ask-table td.num, .ask-table th.num { text-align: right; }
+.ask-table-wrap { max-width: 100%; overflow-x: auto; }

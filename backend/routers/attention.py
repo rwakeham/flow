@@ -35,7 +35,7 @@ def gather(db: Session, today: date) -> dict:
     cash_accounts = [{"id": a["id"], "name": a["name"], "behind": a["behind"], "unmatched": a["unmatched"],
                       "pending": a["pending"]} for a in register.list_register_accounts(today.isoformat(), db)]
     payees = cashflow.list_payees(year_start, today, db)["payees"]
-    unsorted = sum(1 for p in payees if not p["role"] and not p["suggested"])
+    unsorted = sum(1 for p in payees if p["needs_role"])
 
     review_open = subs_overdue = subs_price = subs_dup = 0
     if db.query(CardAccount.id).filter(CardAccount.archived == False).first() is not None:  # noqa: E712

@@ -133,34 +133,17 @@ def list_payees(start: date | None = None, end: date | None = None, db: Session 
     pairs = cash_flow.detect_pairs(rows, payments)
     roles = _roles(db)
     stored = {r.key: r for r in db.query(PayeeRole).all()}
-    out: dict[str, dict] = {}
-    for r in rows:
-        if not (lo <= r.date <= hi):
-            continue
-        p = out.setdefault(r.key, {"key": r.key, "label": r.label, "count": 0, "money_in": 0.0, "money_out": 0.0,
-                                   "last_date": None, "example": r.description[:80], "roles_seen": {}})
-        p["count"] += 1
-        p["money_in" if r.amount > 0 else "money_out"] += abs(r.amount)
-        p["last_date"] = max(p["last_date"] or r.date, r.date)
-        role, why = cash_flow.role_for(r, roles, pairs)
-        name = role.role if role else "none"
-        p["roles_seen"][name] = p["roles_seen"].get(name, 0) + 1
-        p.setdefault("why", why)
-        if why == "unmatched_transfer":
-            p["hint"] = cash_flow.UNMATCHED_TRANSFER_HINT
     result = []
-    for p in out.values():
+    for p in cash_flow.payee_summaries(rows, roles, pairs, lo, hi):
         s = stored.get(p["key"])
-        seen = p.pop("roles_seen")
-        top = max(seen, key=seen.get)
-        p.update({"money_in": round(p["money_in"], 2), "money_out": round(p["money_out"], 2),
-                  "last_date": p["last_date"].isoformat() if p["last_date"] else None,
-                  "role": s.role if s else None, "category": s.category if s else None, "target": s.target if s else None,
-                  "suggested": None if top == "none" else top, "suggested_by": None if s else p.get("why"),
-                  "mixed": len(seen) > 1 and not s})
-        p.pop("why", None)
+        p.update({"role": s.role if s else None, "category": s.category if s else None,
+                  "target": s.target if s else None, "suggested_by": None if s else p["suggested_by"],
+                  "mixed": p["mixed"] and not s,
+                  # The diagram's "Not sorted yet": any payment out with no role, not just the majority.
+                  "needs_role": not s and p["unsorted"] > 0})
         result.append(p)
-    result.sort(key=lambda p: (p["role"] is not None, p["suggested"] is not None, -(p["money_out"] + p["money_in"])))
+    result.sort(key=lambda p: (p["role"] is not None, not p["needs_role"], p["suggested"] is not None,
+                               -(p["money_out"] + p["money_in"])))
     accounts = [a.name for a in db.query(Account).order_by(Account.name).all() if not a.archived]
     return {"payees": result, "roles": cash_flow.ROLES, "categories": card_taxonomy.CHOOSABLE_L1, "accounts": accounts}
 

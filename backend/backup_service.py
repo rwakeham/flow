@@ -74,17 +74,17 @@ CARD_TABLES = [
     "card_accounts", "card_imports", "merchant_categories", "card_recurring_verdicts",
     "ai_request_log", "card_transactions", "card_insight_reports", "card_manual_recurring",
     "card_amount_rules", "custom_categories", "flow_settings", "category_renames", "payee_roles",
-    "balance_markers",
+    "balance_markers", "card_reports",
 ]
 # Card tables added after backups already existed: a backup without one still
 # restores its cards, and the table starts empty.
-_LATER_CARD_TABLES = {"import_profiles", "import_profile_links", "balance_markers", "card_manual_recurring", "card_amount_rules", "custom_categories", "flow_settings", "category_renames", "payee_roles"}
+_LATER_CARD_TABLES = {"import_profiles", "import_profile_links", "balance_markers", "card_manual_recurring", "card_amount_rules", "custom_categories", "flow_settings", "category_renames", "payee_roles", "card_reports"}
 # Import formats are kept when a backup from before they existed is restored:
 # wiping them would leave no way to import until each was set up again.
 _KEEP_IF_ABSENT = {"import_profiles", "import_profile_links"}
 _CARD_SERIAL_TABLES = ["import_profiles", "import_profile_links", "balance_markers", "card_accounts", "card_imports", "card_transactions", "ai_request_log",
                        "card_insight_reports", "card_manual_recurring", "card_amount_rules", "custom_categories",
-                       "category_renames"]
+                       "category_renames", "card_reports"]
 
 
 def _jsonable(v):

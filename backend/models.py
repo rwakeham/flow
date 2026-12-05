@@ -284,6 +284,16 @@ class CategoryRename(Base):
     __table_args__ = (UniqueConstraint("l1", "l2", "l3", name="uq_category_rename"),)
 
 
+class CardReport(Base):
+    """A saved custom report (card_reports.Spec as JSON), run over the current data when shown."""
+    __tablename__ = "card_reports"
+
+    id = Column(Integer, primary_key=True)
+    spec_json = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
 class CardInsightReport(Base):
     __tablename__ = "card_insight_reports"
 

@@ -1251,15 +1251,95 @@ function cdFoodExtras(f) {
 async function cdRenderInsights(panel, reportId) {
   const [status, past] = await Promise.all([cdApi('/api/cards/ai/status'), cdApi('/api/cards/insights')]);
   panel.innerHTML = `
+    <div id="cd-reports"></div>
+    <div class="cd-card-h" style="margin:4px 0 8px;padding:0">AI insights</div>
     <div class="cd-toolbar">
       <button class="btn-primary" id="cd-ins-gen" onclick="cdGenerateInsights()" ${status.enabled && !status.problem ? '' : 'disabled'}>Generate insights ▸</button>
       <select id="cd-ins-past" onchange="cdShowInsight(this.value)"><option value="">Past reports…</option>
         ${past.map(p => `<option value="${p.id}">${new Date(p.created_at).toLocaleString()} · ${h((p.headline || '').slice(0, 60))}</option>`).join('')}</select>
       <span class="cd-note"${status.problem ? ' style="color:var(--red)"' : ''}>${status.problem ? `⚠ ${h(status.problem.message)} Update the key under Settings → AI.` : status.enabled ? `Uses ${h(status.model)} with the cards and period selected above. Only aggregate tables are sent.` : h(status.reason)}</span>
     </div>
-    <div id="cd-ins-body">${past.length ? '' : '<div class="empty"><h3>No reports yet</h3><p>Generate a report to get findings and recommended actions from your spending totals.</p></div>'}</div>`;
+    <div id="cd-ins-body">${past.length ? '' : '<div class="empty"><h3>No AI insights yet</h3><p>Generate insights to get findings and recommended actions from your spending totals.</p></div>'}</div>`;
   const pick = reportId || (past[0] && past[0].id);
   if (pick) { document.getElementById('cd-ins-past').value = pick; cdShowInsight(pick); }
+  cdRenderReports();
+}
+
+// ── Your reports (saved from the Assistant; each runs its own period and filters) ──
+const CD_REPORT_CHARTS = {bar: 'Bars', stacked: 'Stacked bars', line: 'Lines', none: 'Table only'};
+async function cdRenderReports() {
+  const box = document.getElementById('cd-reports');
+  if (!box) return;
+  let list;
+  try {
+    list = await cdApi('/api/cards/reports', {headers: {'X-Flow-Today': todayIso()}});
+  } catch (e) {
+    box.replaceChildren(rpEl('div', 'cd-note', 'Could not load your reports: ' + e.message));
+    return;
+  }
+  CD.reports = list;
+  const wrap = rpEl('div', 'rp-list');
+  const head = rpEl('div', 'rp-head');
+  head.append(rpEl('div', 'cd-card-h grow', `Your reports${list.length ? ' (' + list.length + ')' : ''}`));
+  const ask = rpEl('button', 'btn-sm', 'Ask the Assistant for a report');
+  ask.onclick = () => cdAskForReport();
+  head.append(ask);
+  head.firstChild.style.padding = '0';
+  wrap.append(head);
+  if (!list.length) {
+    wrap.append(rpEl('div', 'cd-note', 'Ask the Assistant for a table or chart, for example "compare dining and groceries ' +
+      'over the last 6 months by month", and press Save to Insights. Saved reports keep their own period and filters ' +
+      '(not the bar above) and stay current as you import statements.'));
+  }
+  list.forEach(r => wrap.append(cdReportCard(r)));
+  box.replaceChildren(wrap);
+}
+function cdReportCard(r) {
+  const card = rpEl('div', 'cd-card');
+  const hd = rpEl('div', 'cd-card-h rp-head');
+  hd.append(rpEl('span', 'grow', r.spec ? r.spec.title : 'Report ' + r.id));
+  if (r.spec) {
+    const sel = rpEl('select');
+    sel.setAttribute('aria-label', 'Chart');
+    Object.entries(CD_REPORT_CHARTS).forEach(([k, label]) => {
+      if (r.spec.columns !== 'months' && (k === 'line' || k === 'stacked')) return;
+      if (k === 'stacked' && r.spec.group_by === 'none') return;
+      const o = rpEl('option', '', label); o.value = k; sel.append(o);
+    });
+    sel.value = r.spec.chart;
+    sel.onchange = () => cdSaveReport(r, {...r.spec, chart: sel.value});
+    const ren = rpEl('button', 'btn-sm', 'Rename');
+    ren.onclick = () => {
+      const t = prompt('Report name', r.spec.title);
+      if (t && t.trim() && t.trim() !== r.spec.title) cdSaveReport(r, {...r.spec, title: t.trim()});
+    };
+    hd.append(sel, ren);
+  }
+  const del = rpEl('button', 'btn-sm', 'Delete');
+  del.onclick = () => cdDeleteReport(r);
+  hd.append(del);
+  const body = rpEl('div', 'cd-card-b');
+  body.append(r.result ? rpView(r.result) : rpEl('div', 'cd-note', 'This report can\'t be read: ' + (r.error || 'unknown problem')));
+  card.append(hd, body);
+  return card;
+}
+async function cdSaveReport(r, spec) {
+  try {
+    await cdApi('/api/cards/reports/' + r.id, {method: 'PUT', headers: {'Content-Type': 'application/json', 'X-Flow-Today': todayIso()},
+      body: JSON.stringify({spec})});
+  } catch (e) { alert(e.message); }
+  cdRenderReports();
+}
+async function cdDeleteReport(r) {
+  if (!confirm(`Delete the report "${r.spec ? r.spec.title : r.id}"?`)) return;
+  try { await cdApi('/api/cards/reports/' + r.id, {method: 'DELETE'}); } catch (e) { alert(e.message); }
+  cdRenderReports();
+}
+function cdAskForReport() {
+  if (typeof askOpen !== 'function') return;
+  askOpen();
+  const q = document.getElementById('ask-q');
+  if (q && !q.value.trim()) { q.value = 'Make a report: '; q.focus(); }
 }
 async function cdGenerateInsights() {
   const btn = document.getElementById('cd-ins-gen');

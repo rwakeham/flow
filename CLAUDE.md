@@ -60,6 +60,7 @@ backend/                — FastAPI application
   card_amount_rules.py    Category by amount range, per merchant or per category
   card_recurring.py       Subscription / recurring-charge detection
   card_analytics.py       Spend analytics tables, the insights payload and the year-end summary (year_summary)
+  card_reports.py         Custom reports (pure): the Spec (checked from JSON), its window and computed table/chart data
   ask.py                  Assistant chat (code name "ask"): history checks, topic gate, streamed tool loop, number check
   ask_data.py             Assistant's index, trim list and lookup tools (summaries; aliases; cleaned names)
   ask_proposals.py        Assistant's propose_* tools: checked change proposals the user applies
@@ -87,7 +88,8 @@ docs/screenshots/       README screenshots, taken from a demo install with synth
 frontend/               — Static frontend, served directly by the backend
   index.html              Single-page app (vanilla JS)
   static/                 Static assets, mounted at /static: logo, cards.js / cards.css
-                          (the Cards section UI), balances.js / balances.css (Update balances and the
+                          (the Cards section UI), reports.js / reports.css (a custom report's table and chart, in the chat and in
+                          Insights), balances.js / balances.css (Update balances and the
                           account editor), cashflow.js / cashflow.css (Dashboard → Cash Flow Analysis), importprofiles.js / .css (import formats in the
                           import dialog), accounts.css (the shared account-dialog frame), ask.js / ask.css
                           (the Assistant panel), ai.js / ai.css (Settings → AI: models and privacy log) and settings.js /
@@ -541,6 +543,19 @@ CI (`.github/workflows/ci.yml`) runs the same on every pull request and push to 
   (non-strict) names columns by number and is checked against the outline and `Spec.validate`; its card has
   `action: "open_import_editor"` instead of `apply`, and the browser lays it over the local draft and opens
   `ipOpenEditor` with the file (Apply all skips it). The editor's "Ask the Assistant" hands its sample file over.
+- **Custom reports** (`card_reports.py`, table `card_reports`, `/api/cards/reports`, `static/reports.js`): a report is a
+  `Spec` (title, `group_by` none/category/subcategory/detail/merchant/card, `columns` months/periods/total, the last N
+  months ending last month or this one (`include_current`) or a fixed `start`/`end` YYYY-MM, filters by category path,
+  merchant and card id, `top`, `chart` bar/stacked/line/none) and `compute` turns it into the table and chart data over
+  card net spend (`spend_rows`), with notes where coverage is short by more than `GAP_DAYS`. The Assistant's
+  `show_report` (in `ask_proposals`, non-strict, area cards) checks names against the data (aliases to card ids, lookup
+  merchant names to canonical ones), computes the report twice (real names in the card for the browser; aliases, safe
+  merchants and masked private subcategories in what Claude is told, so its numbers pass the number check) and the card's
+  "Save to Insights" POSTs the spec (`action: "save_report"`, so Apply all skips it). Saved reports are run on every
+  `GET` (`X-Flow-Today` sets the month), so relative periods roll forward; Insights → Your reports renames, changes the
+  chart and deletes them (logged as kind `report`). `Spec.from_json` rebuilds a spec from known keys only (it travels in
+  backups: `card_reports` is in `CARD_TABLES`). The answer itself may hold a small markdown table (`askFormat` builds it
+  as DOM); anything by month or a chart goes through `show_report`.
 - **Rejected keys pause AI.** Each `ai_request_log` row records an `error_kind` and a short hash of
   the key used (`key_fingerprint`, never the key). If the newest request failed for `auth` (401/403:
   expired, revoked) or `billing` reasons and the key is unchanged, `card_ai.key_problem` reports it:

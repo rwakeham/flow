@@ -1114,9 +1114,10 @@ async function cdRenderReview(panel) {
   CD.txnCache = CD.txnCache || {};
   r.items.forEach(i => { CD.txnCache[i.txn_id] = CD.txnCache[i.txn_id] || {...i, id: i.txn_id, canonical_merchant: i.merchant, amount: -i.amount}; });
   CD.review = r;
+  CD.reviewSel = new Set(); CD.reviewLastPick = null;
   panel.innerHTML = `
     <p class="cd-note" style="margin-bottom:12px">Large purchases, repeated same-dollar charges, foreign transactions and anything the categorizer was unsure of. A repeat is worth a look, not an assumed duplicate.
-      Subscription charges are left out (the Subscriptions tab covers them). Tick a row once you've looked at it; it comes back only if something new turns up about it (a later repeat, say).</p>
+      Subscription charges are left out (the Subscriptions tab covers them). Select the rows you've looked at (shift-click for a range) and mark them reviewed; a row comes back only if something new turns up about it (a later repeat, say).</p>
     <div class="cd-card" id="cd-review-card"></div>
     ${r.refund_matches.length ? `<div class="cd-card"><div class="cd-card-h">Refunds matched to purchases</div><div class="cd-scroll"><table class="cd-table">
       <thead><tr><th>Refund date</th><th>Merchant</th><th class="num">Refund</th><th>Purchase date</th><th class="num">Purchase</th><th>Match</th></tr></thead><tbody>
@@ -1130,30 +1131,46 @@ function cdRenderReviewList() {
   if (!box || !CD.review) return;
   const all = CD.review.items, done = all.filter(i => i.reviewed_at).length, open = all.length - done;
   const shown = CD.reviewShowDone ? all : all.filter(i => !i.reviewed_at);
-  box.innerHTML = `<div class="cd-card-h"><span class="grow">${open} to review${done ? ` · ${done} reviewed` : ''}</span>
+  // Ticking a row only selects it; the buttons act on the selection (rows still on screen).
+  const sel = CD.reviewSel = new Set([...(CD.reviewSel || [])].filter(id => shown.some(i => i.txn_id === id)));
+  const picked = shown.filter(i => sel.has(i.txn_id));
+  const pickOpen = picked.filter(i => !i.reviewed_at).length, pickDone = picked.length - pickOpen;
+  box.innerHTML = `<div class="cd-card-h"><span class="grow">${open} to review${done ? ` · ${done} reviewed` : ''}${picked.length ? ` · ${picked.length} selected` : ''}</span>
       ${done ? `<label class="cd-review-toggle"><input type="checkbox" ${CD.reviewShowDone ? 'checked' : ''} onchange="CD.reviewShowDone=this.checked;cdRenderReviewList()"> Show reviewed</label>` : ''}
-      ${open ? `<button class="btn-sm" onclick="cdMarkReviewed(null, true)">Mark all ${open} reviewed</button>` : ''}</div>
-    <div class="cd-scroll"><table class="cd-table"><thead><tr><th title="Reviewed">✓</th><th>Priority</th><th>Date</th><th>Merchant</th>
+      ${picked.length ? `<button class="btn-sm" onclick="CD.reviewSel=new Set();cdRenderReviewList()">Clear selection</button>` : ''}
+      ${pickDone ? `<button class="btn-sm" onclick="cdMarkReviewed(false)">Put ${pickDone} back</button>` : ''}
+      <button class="btn-sm" ${pickOpen ? '' : 'disabled'} onclick="cdMarkReviewed(true)">Mark${pickOpen ? ' ' + pickOpen : ''} as reviewed</button></div>
+    <div class="cd-scroll"><table class="cd-table"><thead><tr><th title="Select (shift-click for a range)"></th><th>Priority</th><th>Date</th><th>Card</th><th>Merchant</th>
       <th class="num">Amount</th><th>Category</th><th>Why</th></tr></thead><tbody>
-      ${shown.length ? shown.map(i => `<tr class="${i.reviewed_at ? 'cd-reviewed' : ''}">
-        <td><input type="checkbox" class="cd-review-check" title="${i.reviewed_at ? 'Reviewed ' + new Date(i.reviewed_at).toLocaleDateString() + ': untick to put it back' : 'Mark reviewed'}"
-          ${i.reviewed_at ? 'checked' : ''} onchange="cdMarkReviewed(${i.txn_id}, this.checked)"></td>
-        <td class="prio-${i.priority}">${i.priority}</td><td>${cfFmtDate(i.date)}</td>
+      ${shown.length ? shown.map((i, n) => `<tr class="${i.reviewed_at ? 'cd-reviewed' : ''}${sel.has(i.txn_id) ? ' cd-selected' : ''}">
+        <td><input type="checkbox" class="cd-review-check" title="Select (shift-click for a range)"
+          ${sel.has(i.txn_id) ? 'checked' : ''} onclick="cdReviewSelect(${n}, this.checked, event.shiftKey)"></td>
+        <td class="prio-${i.priority}">${i.priority}</td><td>${cfFmtDate(i.date)}</td><td>${h(i.card || '')}</td>
         <td>${h(i.merchant)}<div class="raw">${h(i.raw_description)}</div></td><td class="num">${fmtFull(i.amount)}</td>
         <td>${cdChip({...i, id: i.txn_id})}</td><td class="cd-note">${h(i.why_notable)}${i.potential_repeat ? '<br>' + h(i.potential_repeat) : ''}
           ${i.reviewed_at ? `<div class="cd-muted">Reviewed ${new Date(i.reviewed_at).toLocaleDateString()}</div>` : ''}</td></tr>`).join('')
-        : `<tr><td colspan="7" style="padding:24px;text-align:center" class="cd-muted">${all.length ? 'All reviewed. Nothing new to look at.' : 'Nothing to review in this period.'}</td></tr>`}
+        : `<tr><td colspan="8" style="padding:24px;text-align:center" class="cd-muted">${all.length ? 'All reviewed. Nothing new to look at.' : 'Nothing to review in this period.'}</td></tr>`}
     </tbody></table></div>`;
 }
-async function cdMarkReviewed(txnId, reviewed) {
-  // txnId null: every item still open in the list.
-  const items = CD.review.items.filter(i => txnId == null ? !i.reviewed_at : i.txn_id === txnId);
+function cdReviewSelect(n, on, range) {
+  const shown = CD.reviewShowDone ? CD.review.items : CD.review.items.filter(i => !i.reviewed_at);
+  const sel = CD.reviewSel || (CD.reviewSel = new Set());
+  const last = CD.reviewLastPick;
+  const [a, b] = range && last != null && last < shown.length ? [Math.min(last, n), Math.max(last, n)] : [n, n];
+  for (let k = a; k <= b; k++) { if (on) sel.add(shown[k].txn_id); else sel.delete(shown[k].txn_id); }
+  CD.reviewLastPick = n;
+  cdRenderReviewList();
+}
+async function cdMarkReviewed(reviewed) {
+  // The selected rows that change: open ones when marking, reviewed ones when putting back.
+  const sel = CD.reviewSel || new Set();
+  const items = CD.review.items.filter(i => sel.has(i.txn_id) && !i.reviewed_at === reviewed);
   if (!items.length) return;
-  if (txnId == null && !confirm(`Mark all ${items.length} items reviewed?`)) return;
   try {
     await cdApi('/api/cards/review', cdJson('POST', {reviewed, items: items.map(i => ({txn_id: i.txn_id, codes: i.codes}))}));
     const now = new Date().toISOString();
-    items.forEach(i => { i.reviewed_at = reviewed ? now : null; });
+    items.forEach(i => { i.reviewed_at = reviewed ? now : null; sel.delete(i.txn_id); });
+    CD.reviewLastPick = null;
   } catch (e) { alert(e.message); }
   cdRenderReviewList();
 }

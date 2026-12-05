@@ -138,6 +138,7 @@ details.cd-details summary { cursor: pointer; font-size: 12px; color: var(--text
 .cd-mp-form input[type=text], .cd-mp-form select { width: 100%; }
 .cd-table tr.cd-reviewed td { opacity: 0.55; }
 .cd-table tr.cd-reviewed td:first-child { opacity: 1; }
+.cd-table tr.cd-selected td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .cd-review-check { width: 16px; height: 16px; cursor: pointer; accent-color: var(--accent); }
 .cd-review-toggle { font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: 0; display: inline-flex; gap: 4px; align-items: center; margin-right: 8px; cursor: pointer; }
 

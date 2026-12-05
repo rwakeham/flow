@@ -1421,7 +1421,7 @@ class ReviewMark(BaseModel):
 
 
 class ReviewBody(BaseModel):
-    items: list[ReviewMark] = Field(max_length=10_000)     # "Mark all reviewed" sends the whole open list
+    items: list[ReviewMark] = Field(max_length=10_000)     # a multi-row selection from the Review tab
     reviewed: bool = True
 
 

@@ -172,6 +172,45 @@ def role_for(row: CashRow, roles: dict[str, Role], pairs: dict[int, str]) -> tup
     return None, "none"
 
 
+def payee_summaries(rows: list[CashRow], roles: dict[str, Role], pairs: dict[int, str],
+                    lo: date, hi: date) -> list[dict]:
+    """
+    Each payee's rows in [lo, hi]: counts, money in and out, the most common role its rows get
+    (``suggested``, None when that is no role), and ``unsorted`` / ``unsorted_out``: the payments
+    out that get no role, exactly what the diagram shows as "Not sorted yet". A payee whose rows
+    mostly match (transfers, card payments) can still have some that don't.
+    """
+    out: dict[str, dict] = {}
+    for r in rows:
+        if not (lo <= r.date <= hi):
+            continue
+        p = out.setdefault(r.key, {"key": r.key, "label": r.label, "count": 0, "money_in": 0.0, "money_out": 0.0,
+                                   "last_date": None, "example": r.description[:80], "seen": {}, "why": None,
+                                   "unsorted": 0, "unsorted_out": 0.0})
+        p["count"] += 1
+        p["money_in" if r.amount > 0 else "money_out"] += abs(r.amount)
+        p["last_date"] = max(p["last_date"] or r.date, r.date)
+        role, why = role_for(r, roles, pairs)
+        name = role.role if role else "none"
+        p["seen"][name] = p["seen"].get(name, 0) + 1
+        p["why"] = p["why"] or why
+        if role is None and r.amount < 0:
+            p["unsorted"] += 1
+            p["unsorted_out"] += -r.amount
+        if why == "unmatched_transfer":
+            p["hint"] = UNMATCHED_TRANSFER_HINT
+    result = []
+    for p in out.values():
+        seen = p.pop("seen")
+        top = max(seen, key=seen.get)
+        result.append({**p, "money_in": round(p["money_in"], 2), "money_out": round(p["money_out"], 2),
+                       "unsorted_out": round(p["unsorted_out"], 2),
+                       "last_date": p["last_date"].isoformat() if p["last_date"] else None,
+                       "suggested": None if top == "none" else top, "suggested_by": p.pop("why"),
+                       "mixed": len(seen) > 1})
+    return result
+
+
 # ── The diagram ──────────────────────────────────────────────────────────────
 
 @dataclass

@@ -476,8 +476,8 @@ function cfwRenderPayees() {
   const rows = P.payees.filter(p => {
     if (q && !(p.label.toLowerCase().includes(q) || (p.example || '').toLowerCase().includes(q))) return false;
     if (CFW.touched.has(p.key)) return true;          // stays in view while you finish it
-    if (CFW.pf.show === 'needs') return !p.role && !p.suggested;
-    if (CFW.pf.show === 'suggested') return !p.role && p.suggested;
+    if (CFW.pf.show === 'needs') return p.needs_role;
+    if (CFW.pf.show === 'suggested') return !p.role && p.suggested && !p.needs_role;
     if (CFW.pf.show === 'set') return !!p.role;
     return true;
   });
@@ -502,7 +502,9 @@ function cfwRenderPayees() {
         ...P.accounts.map(a => cfwEl('option', {value: a, selected: p.target === a}, a))));
     }
     if (p.role) cell.append(cfwEl('button', {class: 'btn-sm', onclick: () => cfwClearRole(p)}, 'Reset'));
-    const note = p.role ? 'set by you' : p.suggested ? (why[p.suggested_by] || '') + (p.mixed ? '; rows differ' : '') : 'no suggestion';
+    let note = p.role ? 'set by you' : p.suggested ? (why[p.suggested_by] || '') + (p.mixed ? '; rows differ' : '') : 'no suggestion';
+    if (p.needs_role && p.suggested)   // most rows matched, but these didn't: they are the diagram's Not sorted yet
+      note += `; ${p.unsorted} payment${p.unsorted === 1 ? '' : 's'} out (${cfwMoney(p.unsorted_out)}) not sorted`;
     return cfwEl('tr', {},
       cfwEl('td', {}, cfwEl('div', {}, p.label), cfwEl('div', {class: 'sub'}, p.example)),
       cfwEl('td', {class: 'num'}, p.count),
@@ -514,7 +516,7 @@ function cfwRenderPayees() {
     cfwEl('thead', {}, cfwEl('tr', {}, cfwEl('th', {}, 'Payee'), cfwEl('th', {class: 'num'}, 'Rows'),
       cfwEl('th', {class: 'num'}, 'In'), cfwEl('th', {class: 'num'}, 'Out'), cfwEl('th', {}, 'Role'))),
     cfwEl('tbody', {}, ...(body.length ? body : [cfwEl('tr', {}, cfwEl('td', {colspan: 5, class: 'sub', style: 'padding:16px'},
-      CFW.pf.show === 'needs' && !q ? 'Every payee in this period has a role or a suggestion.' : 'No payees match.'))])));
+      CFW.pf.show === 'needs' && !q ? 'Every payment in this period is sorted.' : 'No payees match.'))])));
 }
 async function cfwSaveRole(p, role, extra = {}) {
   const err = document.getElementById('cfw-pf-err');

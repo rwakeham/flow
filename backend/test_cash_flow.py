@@ -215,3 +215,24 @@ if __name__ == "__main__":
         if name.startswith("test_") and callable(fn):
             fn()
             print("ok", name)
+
+
+def test_a_payee_that_mostly_matches_still_needs_a_role_for_the_rest():
+    # Two transfers to savings arrive in account 2; a third leaves checking and arrives nowhere.
+    rows = [r(2, -500.00, "ONLINE TRANSFER TO SAVINGS", 1), r(2, 500.00, "ONLINE TRANSFER FROM CHECKING", 2),
+            r(9, -500.00, "ONLINE TRANSFER TO SAVINGS", 1), r(9, 500.00, "ONLINE TRANSFER FROM CHECKING", 2),
+            r(20, -300.00, "ONLINE TRANSFER TO SAVINGS", 1), r(4, -80.00, "CORNER BAKERY", 1),
+            r(5, -40.00, "CORNER BAKERY", 1)]
+    pairs = cf.detect_pairs(rows, [])
+    by = {p["label"]: p for p in cf.payee_summaries(rows, {}, pairs, D, END)}
+    out_payee = next(p for k, p in by.items() if p["money_out"] == 1300.0)
+    assert out_payee["suggested"] == "transfer" and out_payee["mixed"]          # the majority matched...
+    assert out_payee["unsorted"] == 1 and out_payee["unsorted_out"] == 300.0    # ...but one payment didn't
+    bakery = next(p for p in by.values() if p["money_out"] == 120.0)
+    assert bakery["suggested"] is None and bakery["unsorted"] == 2
+    # Exactly the payees and amounts the diagram shows as Not sorted yet.
+    entries, _ = cf.tag(rows, [], [], {}, D, END)
+    unsorted = {e.key for e in entries if e.group == "unsorted"}
+    assert unsorted == {p["key"] for p in by.values() if p["unsorted"]}
+    assert round(sum(e.amount for e in entries if e.group == "unsorted"), 2) == \
+        round(sum(p["unsorted_out"] for p in by.values()), 2)

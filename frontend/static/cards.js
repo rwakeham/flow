@@ -535,7 +535,7 @@ async function cdRenderOverview(panel) {
   panel.innerHTML = `
     <div class="cd-tiles">
       ${cdTile('Net spend', money0(o.net_spend), `gross ${money0(o.gross_purchases)} · refunds ${money0(o.refunds)}`)}
-      ${cdTile('Monthly equivalent', money0(o.monthly_equiv_30_4d), '30.4-day month, extrapolated')}
+      ${cdTile('Monthly average', money0(o.monthly_average), `net spend over ${o.months} month${o.months === 1 ? '' : 's'} · ${money0(o.monthly_equiv_30_4d)} by 30.4-day run rate`)}
       ${cdTile('Purchases', (o.purchase_count || 0).toLocaleString(), `median ${fmtFull(o.median_purchase)} · ${o.canonical_merchants} merchants`)}
       ${cdTile('Core recurring / mo', money0(s.recurring.core_monthly_recurring), 'subscriptions, bills, services')}
       ${cdTile('Needs review', pct(o.unclassified_share), `${money0(o.unclassified_spend)} uncategorized`)}
@@ -591,7 +591,7 @@ async function cdRenderOverview(panel) {
       onClick: (_e, els) => { if (els.length) cdShowCategory(rows[els[0].index].key[0]); }},
   });
   document.getElementById('cd-ov-legend').innerHTML = rows.slice(0, 10).map(r => `<div class="legend-item" style="margin:3px 0;cursor:pointer" onclick="cdShowCategory(${js(r.key[0])})">
-    <span class="legend-dot" style="background:${CD_L1_COLORS[r.key[0]] || '#9CA3AF'}"></span>${h(r.key[0])} · ${pct(r.share_of_net)}</div>`).join('');
+    <span class="legend-dot" style="background:${CD_L1_COLORS[r.key[0]] || '#9CA3AF'}"></span>${h(r.key[0])} · ${pct(r.share_of_net)} · ${money0(r.monthly_average)}/mo</div>`).join('');
 }
 
 function cdMonthLabel(m) {
@@ -616,12 +616,12 @@ async function cdRenderCategories(panel) {
   panel.innerHTML = `
     <div class="cd-toolbar"><div class="toggle-group">
       ${['l1', 'l2', 'l3'].map(l => `<button class="toggle-btn${l === lvl ? ' active' : ''}" onclick="CD.catLevel='${l}';cdRefresh()">${{l1: 'Category', l2: 'Subcategory', l3: 'Detail'}[l]}</button>`).join('')}
-    </div><span class="cd-note">Total ${fmtFull(c.total)} · ${lvl === 'l1' ? 'click a category for its breakdown' : 'click a row to see its transactions'}</span></div>
+    </div><span class="cd-note">Total ${fmtFull(c.total)} · ${fmtFull(c.monthly_average)} a month over ${c.months.length} month${c.months.length === 1 ? '' : 's'} · ${lvl === 'l1' ? 'click a category for its breakdown' : 'click a row to see its transactions'}</span></div>
     <div class="cd-card"><div class="cd-card-b"><div class="chart-wrap" style="height:${Math.max(160, top.length * 26)}px"><canvas id="cd-ch-cat"></canvas></div></div></div>
     <div class="cd-card"><div class="cd-scroll"><table class="cd-table"><thead><tr><th>${{l1: 'Category', l2: 'Subcategory', l3: 'Detail'}[lvl]}</th>
-      <th class="num">Net spend</th><th class="num">Share</th><th class="num">Purchases</th><th class="num">Average</th><th>By card</th></tr></thead><tbody>
+      <th class="num">Net spend</th><th class="num" title="Net spend over the months in the selection">Per month</th><th class="num">Share</th><th class="num">Purchases</th><th class="num">Avg purchase</th><th>By card</th></tr></thead><tbody>
       ${c.rows.map((r, i) => `<tr class="clickable" onclick="cdCatDrill(${i})"><td><span class="legend-dot" style="display:inline-block;margin-right:6px;background:${CD_L1_COLORS[r.key[0]] || '#9CA3AF'}"></span>${h(name(r))}</td>
-        <td class="num">${fmtFull(r.net_spend)}</td><td class="num">${pct(r.share_of_net)}</td><td class="num">${r.purchases}</td>
+        <td class="num">${fmtFull(r.net_spend)}</td><td class="num">${fmtFull(r.monthly_average)}</td><td class="num">${pct(r.share_of_net)}</td><td class="num">${r.purchases}</td>
         <td class="num">${fmtFull(r.avg_purchase)}</td><td class="cd-note">${h(Object.entries(r.by_card).map(([k, v]) => k + ' ' + money0(v)).join('; '))}</td></tr>`).join('')}
     </tbody></table></div></div>
     <div class="cd-card"><div class="cd-card-h">Fixed vs discretionary (inferred)</div><div class="cd-scroll"><table class="cd-table">

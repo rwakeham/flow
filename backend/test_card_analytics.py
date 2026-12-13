@@ -64,6 +64,18 @@ def test_totals_reconcile_and_payments_excluded():
     assert all(r["key"][0] != "Excluded (non-spend)" for r in A.categories(ROWS, "l1")["rows"])
 
 
+def test_monthly_averages_match_the_category_page():
+    """Overview and Categories average over the selection's months, the same rule as a category's own page."""
+    o = A.summary(ROWS, COV, NAMES, ROWS)["overall"]
+    assert o["months"] == 2 and o["monthly_average"] == round(net() / 2, 2)
+    c = A.categories(ROWS, "l1")
+    assert c["monthly_average"] == o["monthly_average"]
+    travel = next(r for r in c["rows"] if r["key"] == ["Travel"])
+    assert travel["monthly_average"] == A.category_detail(ROWS, "Travel")["monthly_average"]
+    assert A.categories([], "l1")["monthly_average"] == 0.0
+    assert A.summary([], {}, {}, [])["overall"]["monthly_average"] == 0.0
+
+
 def test_common_period():
     cp = A.common_period(COV)
     assert cp == {"exists": True, "start": "2026-10-17", "end": "2026-10-21", "days": 5}

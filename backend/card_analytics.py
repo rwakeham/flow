@@ -253,6 +253,7 @@ def summary(rows: list[Row], coverage: dict[int, tuple[date, date]], card_names:
                             "pct_gross": (sum(r.spend for r in b) / gross) if gross else 0})
 
     unclassified = sum(r.spend for r in s if r.cat_l1 == "Uncategorized")
+    n_months = len({month_key(r.date) for r in s})
     return {
         "overall": {
             "first": min(r.date for r in s).isoformat() if s else None,
@@ -270,6 +271,8 @@ def summary(rows: list[Row], coverage: dict[int, tuple[date, date]], card_names:
             "canonical_merchants": len({r.canonical_merchant for r in p}),
             "daily_rate": r2(total / days_basis) if s else 0,
             "monthly_equiv_30_4d": r2(total / max(span, 1) * 30.4) if s else 0,
+            "months": n_months,
+            "monthly_average": r2(total / n_months) if n_months else 0.0,
             "common_period_net": r2(common_total),
             "common_daily": r2(common_daily),
             "common_monthly_equiv": r2(common_daily * 30.4),
@@ -309,6 +312,9 @@ def categories(rows: list[Row], level: str = "l1") -> dict:
     table = rollup(s, keys.get(level, keys["l1"]), total)
 
     months = sorted({month_key(r.date) for r in s})
+    n = len(months)
+    for t in table:      # the same average as a category's own page: total over the selection's months
+        t["monthly_average"] = r2(t["net_spend"] / n) if n else 0.0
     by_month: dict[tuple, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     for r in s:
         by_month[(r.cat_l1,)][month_key(r.date)] += r.spend
@@ -320,7 +326,8 @@ def categories(rows: list[Row], level: str = "l1") -> dict:
         fixed[_fixedness(r.cat_l2, r.recurring_kind in RECURRING_KINDS)].append(r.spend)
     fixedness = [{"group": k, "net_spend": r2(sum(v)), "count": len(v), "share": (sum(v) / total) if total else 0}
                  for k, v in sorted(fixed.items(), key=lambda kv: -sum(kv[1]))]
-    return {"level": level, "total": r2(total), "rows": table, "months": months,
+    return {"level": level, "total": r2(total), "monthly_average": r2(total / n) if n else 0.0,
+            "rows": table, "months": months,
             "l1_by_month": trend, "fixed_vs_discretionary_INFERRED": fixedness}
 
 

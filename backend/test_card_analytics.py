@@ -64,6 +64,33 @@ def test_totals_reconcile_and_payments_excluded():
     assert all(r["key"][0] != "Excluded (non-spend)" for r in A.categories(ROWS, "l1")["rows"])
 
 
+def test_monthly_averages_match_the_category_page():
+    """Overview and Categories average over the selection's months, the same rule as a category's own page."""
+    o = A.summary(ROWS, COV, NAMES, ROWS)["overall"]
+    assert o["months"] == 2 and o["monthly_average"] == round(net() / 2, 2)
+    c = A.categories(ROWS, "l1")
+    assert c["monthly_average"] == o["monthly_average"]
+    travel = next(r for r in c["rows"] if r["key"] == ["Travel"])
+    assert travel["monthly_average"] == A.category_detail(ROWS, "Travel")["monthly_average"]
+    assert A.categories([], "l1")["monthly_average"] == 0.0
+    assert A.summary([], {}, {}, [])["overall"]["monthly_average"] == 0.0
+
+
+def test_the_month_in_progress_counts_by_the_days_gone():
+    """On 15 October (of 31 days) September counts whole and October as 15/31 of a month."""
+    today = date(2026, 10, 15)
+    n = 1 + 15 / 31
+    assert A.month_count(["2026-09", "2026-10"], today) == n
+    assert A.month_count(["2026-09", "2026-10"], date(2026, 12, 1)) == 2.0      # a past period: every month whole
+    o = A.summary(ROWS, COV, NAMES, ROWS, today=today)["overall"]
+    assert o["months"] == round(n, 2) and o["monthly_average"] == round(net() / n, 2)
+    c = A.categories(ROWS, "l1", today=today)
+    assert c["monthly_average"] == o["monthly_average"] and c["month_count"] == round(n, 2)
+    travel = next(r for r in c["rows"] if r["key"] == ["Travel"])
+    assert travel["monthly_average"] == A.category_detail(ROWS, "Travel", today=today)["monthly_average"]
+    assert A.merchant_detail(ROWS, "DoorDash", today)["monthly_average"] == round(26.85 / n, 2)
+
+
 def test_common_period():
     cp = A.common_period(COV)
     assert cp == {"exists": True, "start": "2026-10-17", "end": "2026-10-21", "days": 5}

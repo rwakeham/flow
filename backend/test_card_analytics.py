@@ -91,6 +91,20 @@ def test_the_month_in_progress_counts_by_the_days_gone():
     assert A.merchant_detail(ROWS, "DoorDash", today)["monthly_average"] == round(26.85 / n, 2)
 
 
+def test_a_rolling_window_is_its_own_length():
+    """The last 90 days are 3 months in an average, whatever calendar months (and part-months) they touch."""
+    today = date(2026, 10, 15)
+    assert A.month_count(["2026-09", "2026-10"], today, window=3) == 3.0
+    assert A.month_count([], today, window=3) == 0.0
+    o = A.summary(ROWS, COV, NAMES, ROWS, today=today, window=3)["overall"]
+    assert o["months"] == 3 and o["monthly_average"] == round(net() / 3, 2)
+    c = A.categories(ROWS, "l1", today=today, window=3)
+    assert c["monthly_average"] == o["monthly_average"] and c["month_count"] == 3
+    travel = next(r for r in c["rows"] if r["key"] == ["Travel"])
+    assert travel["monthly_average"] == A.category_detail(ROWS, "Travel", today=today, window=3)["monthly_average"]
+    assert A.merchant_detail(ROWS, "DoorDash", today, window=1)["monthly_average"] == 26.85
+
+
 def test_common_period():
     cp = A.common_period(COV)
     assert cp == {"exists": True, "start": "2026-10-17", "end": "2026-10-21", "days": 5}

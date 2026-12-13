@@ -1141,14 +1141,14 @@ def _rules_for_merchant(db: Session, name: str, rows: list[CardTransaction]) -> 
 @router.get("/merchant")
 def merchant_page(name: str, accounts: str | None = None, date_from: DateType | None = Query(None, alias="from"),
                   date_to: DateType | None = Query(None, alias="to"), x_flow_today: str | None = Header(None),
-                  db: Session = Depends(get_db)):
+                  window_months: float | None = Query(None, gt=0, le=120), db: Session = Depends(get_db)):
     """Everything about one merchant: totals for the selection, its spellings and how each was categorized,
     recurring series, and its transactions (newest first)."""
     all_rows = _merchant_rows(db, name)
     if not all_rows:
         raise HTTPException(status_code=404, detail="Merchant not found")
     ld = _load(db, accounts, date_from, date_to)
-    detail = card_analytics.merchant_detail(ld.rows, name, _report_today(x_flow_today))
+    detail = card_analytics.merchant_detail(ld.rows, name, _report_today(x_flow_today), window_months)
     keys = sorted({t.merchant_key for t in all_rows if t.merchant_key})
     cache = {c.merchant_key: c for c in db.query(MerchantCategory).filter(MerchantCategory.merchant_key.in_(keys)).all()} if keys else {}
     spellings = []
@@ -1369,9 +1369,12 @@ def _drop_if_empty(db: Session, v: CardRecurringVerdict) -> None:
 
 def _filters(accounts: str | None = None, date_from: DateType | None = Query(None, alias="from"),
              date_to: DateType | None = Query(None, alias="to"), common_period: bool = False,
-             large: float = 500.0, x_flow_today: str | None = Header(None)):
+             large: float = 500.0, window_months: float | None = Query(None, gt=0, le=120),
+             x_flow_today: str | None = Header(None)):
+    # window_months: a rolling period (last 30 / 90 days, last 12 months) is that many months in an average
     return {"accounts": accounts, "date_from": date_from, "date_to": date_to,
-            "common_period": common_period, "large": large, "today": _report_today(x_flow_today)}
+            "common_period": common_period, "large": large, "today": _report_today(x_flow_today),
+            "window": window_months}
 
 
 def _loaded(f: dict, db: Session) -> Loaded:
@@ -1381,7 +1384,7 @@ def _loaded(f: dict, db: Session) -> Loaded:
 @router.get("/analytics/summary")
 def analytics_summary(f: dict = Depends(_filters), db: Session = Depends(get_db)):
     ld = _loaded(f, db)
-    out = card_analytics.summary(ld.rows, ld.coverage, ld.card_names, ld.common_rows, f["large"], f["today"])
+    out = card_analytics.summary(ld.rows, ld.coverage, ld.card_names, ld.common_rows, f["large"], f["today"], f["window"])
     out["recurring"] = ld.recurring_totals
     out["common_period_applied"] = f["common_period"]
     return out
@@ -1389,7 +1392,7 @@ def analytics_summary(f: dict = Depends(_filters), db: Session = Depends(get_db)
 
 @router.get("/analytics/categories")
 def analytics_categories(level: str = "l1", f: dict = Depends(_filters), db: Session = Depends(get_db)):
-    return card_analytics.categories(_loaded(f, db).rows, level, today=f["today"])
+    return card_analytics.categories(_loaded(f, db).rows, level, today=f["today"], window=f["window"])
 
 
 @router.get("/analytics/monthly")
@@ -1448,7 +1451,7 @@ def analytics_cards(f: dict = Depends(_filters), db: Session = Depends(get_db)):
 
 @router.get("/analytics/category")
 def analytics_category(l1: str, f: dict = Depends(_filters), db: Session = Depends(get_db)):
-    out = card_analytics.category_detail(_loaded(f, db).rows, l1, today=f["today"])
+    out = card_analytics.category_detail(_loaded(f, db).rows, l1, today=f["today"], window=f["window"])
     rules = card_amount_rules.load(db)
     out["amount_rules"] = _sorted_rules([{**_rule_dict(db.get(CardAmountRule, r.id)), **card_amount_rules.coverage(db, r, rules)}
                                          for r in rules if r.scope_l1 == l1])

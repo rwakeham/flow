@@ -134,12 +134,15 @@ def month_key(d: date) -> str:
     return f"{d.year:04d}-{d.month:02d}"
 
 
-def month_count(months, today: date | None = None) -> float:
+def month_count(months, today: date | None = None, window: float | None = None) -> float:
     """
     The months a monthly average divides by: each month counts as one, except the month in progress
     (today's), which counts as the share of its days that have passed (13 December = 13/31).
-    Without today every month counts whole.
+    Without today every month counts whole. A rolling window (the last 30 or 90 days: 1 or 3 months)
+    is its own length, whatever calendar months it touches; one with no spend counts as none.
     """
+    if window:
+        return float(window) if months else 0.0
     if today is None:
         return float(len(months))
     current = month_key(today)
@@ -208,7 +211,8 @@ def _span_days(rows: list[Row]) -> int:
 # ── Overview ─────────────────────────────────────────────────────────────────
 
 def summary(rows: list[Row], coverage: dict[int, tuple[date, date]], card_names: dict[int, str],
-            common_rows: list[Row], large: float = 500.0, today: date | None = None) -> dict:
+            common_rows: list[Row], large: float = 500.0, today: date | None = None,
+            window: float | None = None) -> dict:
     s = spend_rows(rows)
     p = [r for r in s if r.txn_type == "purchase"]
     total = sum(r.spend for r in s)
@@ -270,7 +274,7 @@ def summary(rows: list[Row], coverage: dict[int, tuple[date, date]], card_names:
                             "pct_gross": (sum(r.spend for r in b) / gross) if gross else 0})
 
     unclassified = sum(r.spend for r in s if r.cat_l1 == "Uncategorized")
-    n_months = month_count({month_key(r.date) for r in s}, today)
+    n_months = month_count({month_key(r.date) for r in s}, today, window)
     return {
         "overall": {
             "first": min(r.date for r in s).isoformat() if s else None,
@@ -321,7 +325,7 @@ def _fixedness(l2: str, recurring: bool) -> str:
     return "Relatively fixed" if recurring else "Discretionary"
 
 
-def categories(rows: list[Row], level: str = "l1", today: date | None = None) -> dict:
+def categories(rows: list[Row], level: str = "l1", today: date | None = None, window: float | None = None) -> dict:
     s = spend_rows(rows)
     total = sum(r.spend for r in s)
     keys = {"l1": lambda r: (r.cat_l1,), "l2": lambda r: (r.cat_l1, r.cat_l2),
@@ -329,7 +333,7 @@ def categories(rows: list[Row], level: str = "l1", today: date | None = None) ->
     table = rollup(s, keys.get(level, keys["l1"]), total)
 
     months = sorted({month_key(r.date) for r in s})
-    n = month_count(months, today)
+    n = month_count(months, today, window)
     for t in table:      # the same average as a category's own page: total over the selection's months
         t["monthly_average"] = monthly_average(t["net_spend"], n)
     by_month: dict[tuple, dict[str, float]] = defaultdict(lambda: defaultdict(float))
@@ -694,7 +698,8 @@ def food(rows: list[Row]) -> dict:
 
 # ── One category in detail ───────────────────────────────────────────────────
 
-def category_detail(rows: list[Row], l1: str, top: int = 15, today: date | None = None) -> dict:
+def category_detail(rows: list[Row], l1: str, top: int = 15, today: date | None = None,
+                    window: float | None = None) -> dict:
     """
     Everything about one L1 category: its subcategories, merchants, months and
     largest purchases, plus the Travel and Food extras for those two.
@@ -711,8 +716,8 @@ def category_detail(rows: list[Row], l1: str, top: int = 15, today: date | None 
     purchases = sorted((r for r in g if r.txn_type == "purchase"), key=lambda r: -r.spend)
     out = {
         "l1": l1, **_stats(g), "share_of_all": (total / all_total) if all_total else 0,
-        "monthly_average": monthly_average(total, month_count(months, today)),
-        "month_count": round(month_count(months, today), 2),
+        "monthly_average": monthly_average(total, month_count(months, today, window)),
+        "month_count": round(month_count(months, today, window), 2),
         "subcategories": rollup(g, lambda r: (r.cat_l2,), total or 1),
         "merchants": rollup(g, lambda r: (r.canonical_merchant,), total or 1, with_cards=False)[:top],
         "merchant_count": len({r.canonical_merchant for r in g}),
@@ -729,7 +734,7 @@ def category_detail(rows: list[Row], l1: str, top: int = 15, today: date | None 
 
 # ── One merchant in detail ───────────────────────────────────────────────────
 
-def merchant_detail(rows: list[Row], name: str, today: date | None = None) -> dict:
+def merchant_detail(rows: list[Row], name: str, today: date | None = None, window: float | None = None) -> dict:
     """One merchant (by the name shown) within the selection: totals, months, cards, category."""
     s = spend_rows(rows)
     all_total = sum(r.spend for r in s)
@@ -745,8 +750,8 @@ def merchant_detail(rows: list[Row], name: str, today: date | None = None) -> di
     l1, l2, l3 = cats.most_common(1)[0][0] if cats else ("", "", "")
     return {
         "name": name, **_stats(g), "share_of_all": (total / all_total) if all_total else 0,
-        "monthly_average": monthly_average(total, month_count(months, today)),
-        "month_count": round(month_count(months, today), 2),
+        "monthly_average": monthly_average(total, month_count(months, today, window)),
+        "month_count": round(month_count(months, today, window), 2),
         "first": min(r.date for r in g).isoformat() if g else None,
         "last": max(r.date for r in g).isoformat() if g else None,
         "cat_l1": l1, "cat_l2": l2, "cat_l3": l3, "categories": len(cats),

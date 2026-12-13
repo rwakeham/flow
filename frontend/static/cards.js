@@ -627,14 +627,22 @@ async function cdRenderCategories(panel) {
   const top = c.rows.filter(r => r.net_spend > 0).slice(0, 15);
   const perMonth = CD.catChart === 'month';     // the chart shows totals or each row's monthly average
   const val = r => perMonth ? r.monthly_average : r.net_spend;
+  const pie = CD.catView === 'pie';              // bar: dollars; pie: each row's share of net spend
+  const slices = pie ? cdPieSlices(c.rows.filter(r => r.net_spend > 0), name) : [];
+  const toggle = (opts, on, set) => `<div class="toggle-group">${opts.map(([k, label]) =>
+    `<button class="toggle-btn${on === k ? ' active' : ''}" onclick="${set}='${k}';cdRefresh()">${label}</button>`).join('')}</div>`;
   panel.innerHTML = `
     <div class="cd-toolbar"><div class="toggle-group">
       ${['l1', 'l2', 'l3'].map(l => `<button class="toggle-btn${l === lvl ? ' active' : ''}" onclick="CD.catLevel='${l}';cdRefresh()">${{l1: 'Category', l2: 'Subcategory', l3: 'Detail'}[l]}</button>`).join('')}
     </div><span class="cd-note">Total ${fmtFull(c.total)} · ${fmtFull(c.monthly_average)} a month over ${cdMonthsLabel(c.month_count)} · ${lvl === 'l1' ? 'click a category for its breakdown' : 'click a row to see its transactions'}</span></div>
-    <div class="cd-card"><div class="cd-card-h"><span class="grow">${perMonth ? 'Net spend per month' : 'Net spend'}</span>
-      <div class="toggle-group">${[['total', 'Total'], ['month', 'Per month']].map(([k, label]) =>
-        `<button class="toggle-btn${(perMonth ? 'month' : 'total') === k ? ' active' : ''}" onclick="CD.catChart='${k}';cdRefresh()">${label}</button>`).join('')}</div></div>
-      <div class="cd-card-b"><div class="chart-wrap" style="height:${Math.max(160, top.length * 26)}px"><canvas id="cd-ch-cat"></canvas></div></div></div>
+    <div class="cd-card"><div class="cd-card-h"><span class="grow">${pie ? 'Share of net spend' : perMonth ? 'Net spend per month' : 'Net spend'}</span>
+      ${pie ? '' : toggle([['total', 'Total'], ['month', 'Per month']], perMonth ? 'month' : 'total', 'CD.catChart')}
+      ${toggle([['bar', 'Bar ($)'], ['pie', 'Pie (%)']], pie ? 'pie' : 'bar', 'CD.catView')}</div>
+      ${pie ? `<div class="cd-card-b" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+          <div class="chart-wrap" style="height:300px;flex:1;min-width:240px"><canvas id="cd-ch-cat"></canvas></div>
+          <div style="flex:1;min-width:220px;font-size:12px">${slices.map(sl => `<div class="legend-item" style="margin:3px 0${sl.row ? ';cursor:pointer' : ''}"
+            ${sl.row ? `onclick="cdCatDrill(${c.rows.indexOf(sl.row)})"` : ''}><span class="legend-dot" style="background:${sl.color}"></span>${h(sl.label)} · ${pct(sl.share)}</div>`).join('')}</div></div>`
+        : `<div class="cd-card-b"><div class="chart-wrap" style="height:${Math.max(160, top.length * 26)}px"><canvas id="cd-ch-cat"></canvas></div></div>`}</div>
     <div class="cd-card"><div class="cd-scroll"><table class="cd-table"><thead><tr><th>${{l1: 'Category', l2: 'Subcategory', l3: 'Detail'}[lvl]}</th>
       <th class="num">Net spend</th><th class="num" title="Net spend over the months in the selection">Per month</th><th class="num">Share</th><th class="num">Purchases</th><th class="num">Avg purchase</th><th>By card</th></tr></thead><tbody>
       ${c.rows.map((r, i) => `<tr class="clickable" onclick="cdCatDrill(${i})"><td><span class="legend-dot" style="display:inline-block;margin-right:6px;background:${CD_L1_COLORS[r.key[0]] || '#9CA3AF'}"></span>${h(name(r))}</td>
@@ -647,6 +655,17 @@ async function cdRenderCategories(panel) {
     </tbody></table></div><div class="cd-card-b cd-note">Inferred from the subcategory and whether the charge recurs; treat it as a guide, not a fact.</div></div>`;
   CD.catRows = c.rows;
   destroyChart('cd-ch-cat');
+  if (pie) {
+    charts['cd-ch-cat'] = new Chart(document.getElementById('cd-ch-cat'), {
+      type: 'pie',
+      data: {labels: slices.map(sl => sl.label), datasets: [{data: slices.map(sl => sl.share * 100),
+        backgroundColor: slices.map(sl => sl.color), borderWidth: 1, borderColor: '#fff'}]},
+      options: {responsive: true, maintainAspectRatio: false, plugins: {legend: {display: false},
+        tooltip: {callbacks: {label: ctx => ` ${ctx.label}: ${pct(slices[ctx.dataIndex].share)} (${fmtFull(slices[ctx.dataIndex].amount)})`}}},
+        onClick: (_e, els) => { const sl = els.length && slices[els[0].index]; if (sl && sl.row) cdCatDrill(c.rows.indexOf(sl.row)); }},
+    });
+    return;
+  }
   charts['cd-ch-cat'] = new Chart(document.getElementById('cd-ch-cat'), {
     type: 'bar',
     data: {labels: top.map(name), datasets: [{data: top.map(val), borderRadius: 4,
@@ -656,6 +675,22 @@ async function cdRenderCategories(panel) {
       scales: {x: {grid: {color: GRID}, ticks: {color: TICK, callback: v => fmt(v)}}, y: {grid: {display: false}, ticks: {color: TICK}}},
       onClick: (_e, els) => { if (els.length) cdCatDrill(c.rows.indexOf(top[els[0].index])); }},
   });
+}
+// The pie's slices: the 12 largest rows and "Everything else", each a share of the rows drawn (refund-only
+// rows, which net below zero, can't be a slice). Rows of one category share its colour in fading shades,
+// so subcategories stay apart.
+function cdPieSlices(rows, name) {
+  const all = rows.reduce((t, r) => t + r.net_spend, 0);
+  if (!all) return [];
+  const shades = ['', 'CC', '99', '73', '52'], seen = {};
+  const out = rows.slice(0, 12).map(r => {
+    const i = seen[r.key[0]] = (seen[r.key[0]] ?? -1) + 1;
+    return {row: r, label: name(r), amount: r.net_spend, share: r.net_spend / all,
+            color: (CD_L1_COLORS[r.key[0]] || '#9CA3AF') + shades[i % shades.length]};
+  });
+  const rest = rows.slice(12).reduce((t, r) => t + r.net_spend, 0);
+  if (rest > 0) out.push({row: null, label: `Everything else (${rows.length - 12})`, amount: rest, share: rest / all, color: '#D1D5DB'});
+  return out;
 }
 function cdCatDrill(i) {
   const r = CD.catRows[i];

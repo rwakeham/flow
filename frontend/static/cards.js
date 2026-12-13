@@ -620,11 +620,16 @@ async function cdRenderCategories(panel) {
   const lvl = CD.catLevel;
   const name = r => r.key.join(' › ');
   const top = c.rows.filter(r => r.net_spend > 0).slice(0, 15);
+  const perMonth = CD.catChart === 'month';     // the chart shows totals or each row's monthly average
+  const val = r => perMonth ? r.monthly_average : r.net_spend;
   panel.innerHTML = `
     <div class="cd-toolbar"><div class="toggle-group">
       ${['l1', 'l2', 'l3'].map(l => `<button class="toggle-btn${l === lvl ? ' active' : ''}" onclick="CD.catLevel='${l}';cdRefresh()">${{l1: 'Category', l2: 'Subcategory', l3: 'Detail'}[l]}</button>`).join('')}
     </div><span class="cd-note">Total ${fmtFull(c.total)} · ${fmtFull(c.monthly_average)} a month over ${cdMonthsLabel(c.month_count)} · ${lvl === 'l1' ? 'click a category for its breakdown' : 'click a row to see its transactions'}</span></div>
-    <div class="cd-card"><div class="cd-card-b"><div class="chart-wrap" style="height:${Math.max(160, top.length * 26)}px"><canvas id="cd-ch-cat"></canvas></div></div></div>
+    <div class="cd-card"><div class="cd-card-h"><span class="grow">${perMonth ? 'Net spend per month' : 'Net spend'}</span>
+      <div class="toggle-group">${[['total', 'Total'], ['month', 'Per month']].map(([k, label]) =>
+        `<button class="toggle-btn${(perMonth ? 'month' : 'total') === k ? ' active' : ''}" onclick="CD.catChart='${k}';cdRefresh()">${label}</button>`).join('')}</div></div>
+      <div class="cd-card-b"><div class="chart-wrap" style="height:${Math.max(160, top.length * 26)}px"><canvas id="cd-ch-cat"></canvas></div></div></div>
     <div class="cd-card"><div class="cd-scroll"><table class="cd-table"><thead><tr><th>${{l1: 'Category', l2: 'Subcategory', l3: 'Detail'}[lvl]}</th>
       <th class="num">Net spend</th><th class="num" title="Net spend over the months in the selection">Per month</th><th class="num">Share</th><th class="num">Purchases</th><th class="num">Avg purchase</th><th>By card</th></tr></thead><tbody>
       ${c.rows.map((r, i) => `<tr class="clickable" onclick="cdCatDrill(${i})"><td><span class="legend-dot" style="display:inline-block;margin-right:6px;background:${CD_L1_COLORS[r.key[0]] || '#9CA3AF'}"></span>${h(name(r))}</td>
@@ -639,10 +644,10 @@ async function cdRenderCategories(panel) {
   destroyChart('cd-ch-cat');
   charts['cd-ch-cat'] = new Chart(document.getElementById('cd-ch-cat'), {
     type: 'bar',
-    data: {labels: top.map(name), datasets: [{data: top.map(r => r.net_spend), borderRadius: 4,
+    data: {labels: top.map(name), datasets: [{data: top.map(val), borderRadius: 4,
       backgroundColor: top.map(r => CD_L1_COLORS[r.key[0]] || '#9CA3AF')}]},
     options: {indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-      plugins: {legend: {display: false}, tooltip: {callbacks: {label: ctx => ' ' + fmtFull(ctx.parsed.x)}}},
+      plugins: {legend: {display: false}, tooltip: {callbacks: {label: ctx => ' ' + fmtFull(ctx.parsed.x) + (perMonth ? ' a month' : '')}}},
       scales: {x: {grid: {color: GRID}, ticks: {color: TICK, callback: v => fmt(v)}}, y: {grid: {display: false}, ticks: {color: TICK}}},
       onClick: (_e, els) => { if (els.length) cdCatDrill(c.rows.indexOf(top[els[0].index])); }},
   });

@@ -40,10 +40,17 @@ const pct = v => (v === null || v === undefined) ? '—' : (v * 100).toFixed(1) 
 const money0 = v => (v === null || v === undefined) ? '—' : fmtFull(v).replace(/\.\d\d$/, '');
 
 async function cdApi(path, opts = {}) {
+  // The user's date: the month in progress counts in monthly averages by the share of its days gone.
+  opts = {...opts, headers: {'X-Flow-Today': todayIso(), ...(opts.headers || {})}};
   const res = await fetch(path, opts);
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.detail || ('Request failed (' + res.status + ')'));
   return body;
+}
+// "11.4 months", "3 months": the months a monthly average covers (the month in progress counts in part).
+function cdMonthsLabel(n) {
+  const v = Number.isInteger(n) ? String(n) : n.toFixed(1);
+  return `${v} month${n === 1 ? '' : 's'}`;
 }
 function cdJson(method, body) {
   return {method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
@@ -535,7 +542,7 @@ async function cdRenderOverview(panel) {
   panel.innerHTML = `
     <div class="cd-tiles">
       ${cdTile('Net spend', money0(o.net_spend), `gross ${money0(o.gross_purchases)} · refunds ${money0(o.refunds)}`)}
-      ${cdTile('Monthly average', money0(o.monthly_average), `net spend over ${o.months} month${o.months === 1 ? '' : 's'} · ${money0(o.monthly_equiv_30_4d)} by 30.4-day run rate`)}
+      ${cdTile('Monthly average', money0(o.monthly_average), `net spend over ${cdMonthsLabel(o.months)} · ${money0(o.monthly_equiv_30_4d)} by 30.4-day run rate`)}
       ${cdTile('Purchases', (o.purchase_count || 0).toLocaleString(), `median ${fmtFull(o.median_purchase)} · ${o.canonical_merchants} merchants`)}
       ${cdTile('Core recurring / mo', money0(s.recurring.core_monthly_recurring), 'subscriptions, bills, services')}
       ${cdTile('Needs review', pct(o.unclassified_share), `${money0(o.unclassified_spend)} uncategorized`)}
@@ -616,7 +623,7 @@ async function cdRenderCategories(panel) {
   panel.innerHTML = `
     <div class="cd-toolbar"><div class="toggle-group">
       ${['l1', 'l2', 'l3'].map(l => `<button class="toggle-btn${l === lvl ? ' active' : ''}" onclick="CD.catLevel='${l}';cdRefresh()">${{l1: 'Category', l2: 'Subcategory', l3: 'Detail'}[l]}</button>`).join('')}
-    </div><span class="cd-note">Total ${fmtFull(c.total)} · ${fmtFull(c.monthly_average)} a month over ${c.months.length} month${c.months.length === 1 ? '' : 's'} · ${lvl === 'l1' ? 'click a category for its breakdown' : 'click a row to see its transactions'}</span></div>
+    </div><span class="cd-note">Total ${fmtFull(c.total)} · ${fmtFull(c.monthly_average)} a month over ${cdMonthsLabel(c.month_count)} · ${lvl === 'l1' ? 'click a category for its breakdown' : 'click a row to see its transactions'}</span></div>
     <div class="cd-card"><div class="cd-card-b"><div class="chart-wrap" style="height:${Math.max(160, top.length * 26)}px"><canvas id="cd-ch-cat"></canvas></div></div></div>
     <div class="cd-card"><div class="cd-scroll"><table class="cd-table"><thead><tr><th>${{l1: 'Category', l2: 'Subcategory', l3: 'Detail'}[lvl]}</th>
       <th class="num">Net spend</th><th class="num" title="Net spend over the months in the selection">Per month</th><th class="num">Share</th><th class="num">Purchases</th><th class="num">Avg purchase</th><th>By card</th></tr></thead><tbody>
@@ -746,7 +753,7 @@ async function cdRenderMerchantPage(panel, name) {
       <h3 style="font-size:16px">${h(d.name)}</h3>${d.family !== d.name ? `<span class="cd-note">part of ${h(d.family)}</span>` : ''}
       ${d.cat_l1 ? cdChip({cat_l1: d.cat_l1, cat_l2: d.cat_l2, cat_l3: d.cat_l3}, false) : ''}</div>
     <div class="cd-tiles">${cdTile('Net spend', money0(d.net_spend), pct(d.share_of_all) + ' of all card spend')}
-      ${cdTile('Per month', money0(d.monthly_average), `average over ${d.by_month.length} month${d.by_month.length === 1 ? '' : 's'}`)}
+      ${cdTile('Per month', money0(d.monthly_average), `average over ${cdMonthsLabel(d.month_count)}`)}
       ${cdTile('Purchases', d.purchases, d.purchases ? 'average ' + fmtFull(d.avg_purchase) : '')}
       ${cdTile('First and last', d.first ? cfFmtDate(d.first) : '—', d.last ? 'last ' + cfFmtDate(d.last) : '')}
       ${cdTile('Cards', Object.keys(d.by_card).length, h(Object.keys(d.by_card).join(', ')))}</div>
@@ -1191,7 +1198,7 @@ async function cdRenderCategoryDetail(panel, l1) {
       <h3 style="font-size:16px;display:flex;align-items:center;gap:8px"><span class="legend-dot" style="display:inline-block;background:${color}"></span>${h(l1)}</h3>
       <button class="btn-sm" onclick="cdDrill({l1: ${js(l1)}})">All ${d.purchases} transactions →</button></div>
     <div class="cd-tiles">${cdTile('Net spend', money0(d.net_spend), pct(d.share_of_all) + ' of all card spend')}
-      ${cdTile('Per month', money0(d.monthly_average), `average over ${d.by_month.length} month${d.by_month.length === 1 ? '' : 's'}`)}
+      ${cdTile('Per month', money0(d.monthly_average), `average over ${cdMonthsLabel(d.month_count)}`)}
       ${cdTile('Purchases', d.purchases, `average ${fmtFull(d.avg_purchase)}`)}
       ${cdTile('Merchants', d.merchant_count, d.merchants[0] ? 'top: ' + h(d.merchants[0].key[0]) : '')}
       ${cdTile('Refunds & credits', money0(-d.refunds_credits), '')}</div>

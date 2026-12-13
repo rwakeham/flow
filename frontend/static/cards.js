@@ -244,6 +244,7 @@ function cdTfClear() {
   cdRenderTransactions(cdPanel('transactions'));
 }
 
+const CD_WINDOW_MONTHS = {'30d': 1, '90d': 3, '12m': 12};
 function cdPeriod() {
   const v = document.getElementById('cd-period').value;
   const iso = localIso;
@@ -266,7 +267,11 @@ function cdQS(extra = {}, opts = {}) {
     const {from, to} = cdPeriod();
     if (from) p.set('from', from);
     if (to) p.set('to', to);
-    if (document.getElementById('cd-common').checked && !opts.noCommon) p.set('common_period', 'true');
+    const common = document.getElementById('cd-common').checked && !opts.noCommon;
+    if (common) p.set('common_period', 'true');
+    // A rolling period is its own length in a monthly average (30 days = 1 month), not calendar months.
+    const win = CD_WINDOW_MONTHS[document.getElementById('cd-period').value];
+    if (win && !common) p.set('window_months', win);
   }
   for (const [k, v] of Object.entries(extra)) if (v !== '' && v !== null && v !== undefined && v !== false) p.set(k, v);
   return p.toString();

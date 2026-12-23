@@ -88,7 +88,7 @@ def test_key_test_logs_the_call_and_reports_the_outcome():
 
 
 def test_env_locked_values_are_refused_with_409(monkeypatch):
-    monkeypatch.setenv("FLOW_AI_MODEL", "claude-opus-5-5")
+    monkeypatch.setenv("FLOW_AI_MODEL", "claude-opus-5-6")
     with pytest.raises(HTTPException) as e:
         R.put_settings(R.SettingsBody(ai_model="claude-haiku-5-5"), db=FakeDB())
     assert e.value.status_code == 409 and "FLOW_AI_MODEL" in e.value.detail

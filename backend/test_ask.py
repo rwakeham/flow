@@ -85,7 +85,7 @@ def tool(name, inp, tid=None):
 
 def msg(*blocks, stop=None, inp=1000, out=200):
     stop = stop or ("tool_use" if any(b.type == "tool_use" for b in blocks) else "end_turn")
-    return NS(content=list(blocks), stop_reason=stop, model="claude-opus-5-5",
+    return NS(content=list(blocks), stop_reason=stop, model="claude-opus-5-6",
               usage=NS(input_tokens=inp, output_tokens=out, cache_read_input_tokens=0, cache_creation_input_tokens=0))
 
 
@@ -120,7 +120,7 @@ class FakeMessages:
         self.parse_calls.append(kw)
         if isinstance(self.relevant, Exception):
             raise self.relevant
-        return NS(stop_reason="end_turn", parsed_output=ask.TopicVerdict(relevant=self.relevant), model="claude-opus-5-5",
+        return NS(stop_reason="end_turn", parsed_output=ask.TopicVerdict(relevant=self.relevant), model="claude-opus-5-6",
                   usage=NS(input_tokens=200, output_tokens=5, cache_read_input_tokens=0))
 
 
@@ -466,6 +466,13 @@ def test_truncated_answer_is_marked():
     assert final(events)["text"].endswith(ask.CUT_SHORT)
 
 
+def test_a_reply_that_missed_the_schema_is_neither_shown_nor_run():
+    for blocks in ([text("Your biggest win is")], [tool("spending_breakdown", {})]):
+        events, fake, _ = run([msg(*blocks, stop="schema_enforcement_failed")])
+        assert events[-1]["type"] == "error" and "incomplete" in events[-1]["message"]
+        assert len(fake.calls) == 1 and not any(e["type"] == "final" for e in events)
+
+
 def test_every_round_sends_cache_control_effort_and_fallback():
     _, fake, _ = run([msg(text("ok"))])
     c = fake.calls[0]
@@ -771,7 +778,7 @@ def test_make_logger_stores_full_request_and_response():
             pass
 
     db = DB()
-    R.make_logger(db)("ask_topic", {"model": "claude-opus-5-5", "output_format": ask.TopicVerdict,
+    R.make_logger(db)("ask_topic", {"model": "claude-opus-5-6", "output_format": ask.TopicVerdict,
                                     "messages": [{"role": "user", "content": "q"}]},
                       NS(stop_reason="end_turn", parsed_output=ask.TopicVerdict(relevant=True),
                          usage=NS(input_tokens=5, output_tokens=1, cache_read_input_tokens=0)),

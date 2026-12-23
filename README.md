@@ -205,8 +205,8 @@ The dashboard password, the Anthropic API key and the AI settings live in Flow's
 | Variable | Description |
 |---|---|
 | `ANTHROPIC_API_KEY` | The Anthropic API key (otherwise entered under **Settings → AI**) |
-| `FLOW_AI_MODEL` | Claude model for every AI feature (default: `claude-sonnet-5-5`) |
-| `FLOW_AI_MODEL_CATEGORIZE` | Model for merchant categorization only, e.g. `claude-haiku-5-5` (default: `FLOW_AI_MODEL`) |
+| `FLOW_AI_MODEL` | Claude model for every AI feature (default: `DEFAULT_MODEL` in `backend/card_ai.py`) |
+| `FLOW_AI_MODEL_CATEGORIZE` | Model for merchant categorization only, e.g. a cheaper Haiku model (default: `FLOW_AI_MODEL`) |
 | `FLOW_AI_MODEL_ASK` | Model for the Assistant only (default: `FLOW_AI_MODEL`) |
 | `FLOW_AI_REDACT` | Comma-separated extra words removed from merchant names before any AI call |
 | `FLOW_AI_ENABLED` | `0` turns AI calls off even when a key is set (default: enabled) |

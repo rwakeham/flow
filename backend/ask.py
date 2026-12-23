@@ -320,7 +320,7 @@ def topic_gate(client, question: str, previous_answer: str, categories: list[str
         return None
     log("ask_topic", kwargs, resp, None, {**(meta or {}), "payload": payload})
     parsed = getattr(resp, "parsed_output", None)
-    if getattr(resp, "stop_reason", None) in ("refusal", "max_tokens") or parsed is None:
+    if getattr(resp, "stop_reason", None) in ("refusal", "max_tokens", "schema_enforcement_failed") or parsed is None:
         return None
     return bool(parsed.relevant)
 
@@ -423,6 +423,9 @@ def answer(client, data: ask_data.AskData, history: list[dict], page: dict | Non
 
         if msg.stop_reason == "refusal":
             yield {"type": "error", "message": "Claude declined to answer this question."}
+            return
+        if msg.stop_reason == "schema_enforcement_failed":   # cut short: neither its text nor its calls can be used
+            yield {"type": "error", "message": "Claude's reply came back incomplete. Try asking again."}
             return
         tool_uses = [b for b in msg.content if getattr(b, "type", None) == "tool_use"]
         text = "".join(getattr(b, "text", "") for b in msg.content if getattr(b, "type", None) == "text").strip()

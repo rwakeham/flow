@@ -52,10 +52,10 @@ def test_env_wins_while_set_then_the_store():
     assert st.redact_words() == ["Smith", "Acme"]
     assert st.api_key() == "sk-ant-stored" and st.api_key_source() == "flow"
     assert st.password_source() == "flow" and st.check_password("pw", st.password_hash())
-    os.environ["FLOW_AI_MODEL"] = " claude-opus-5-5 "
+    os.environ["FLOW_AI_MODEL"] = " claude-opus-5-6 "
     os.environ["ANTHROPIC_API_KEY"] = "sk-ant-env"
     os.environ["FLOW_PASSWORD"] = "other"
-    assert st.setting(st.AI_MODEL) == "claude-opus-5-5" and st.setting_source(st.AI_MODEL) == "env"
+    assert st.setting(st.AI_MODEL) == "claude-opus-5-6" and st.setting_source(st.AI_MODEL) == "env"
     assert st.api_key() == "sk-ant-env" and st.api_key_source() == "env"
     assert st.password_source() == "env"
 
@@ -124,14 +124,14 @@ def test_save_load_and_import_from_env():
     assert st.setting(st.AI_MODEL_CATEGORIZE) == "claude-haiku-5-5" and st.api_key() == "sk-ant-saved"
     assert st.check_password("first", st.password_hash()) and not st.api_key_unreadable()
     # .env values are copied in at startup, so removing them from .env later changes nothing.
-    os.environ["FLOW_AI_MODEL"] = "claude-opus-5-5"
+    os.environ["FLOW_AI_MODEL"] = "claude-opus-5-6"
     os.environ["ANTHROPIC_API_KEY"] = "sk-ant-from-env"
     os.environ["FLOW_PASSWORD"] = "second"
     assert sorted(st.import_from_env(db)) == ["ANTHROPIC_API_KEY", "FLOW_AI_MODEL", "FLOW_PASSWORD"]
     assert st.import_from_env(db) == []                                           # already copied: nothing to do
     for var in ("FLOW_AI_MODEL", "ANTHROPIC_API_KEY", "FLOW_PASSWORD"):
         del os.environ[var]
-    assert st.setting(st.AI_MODEL) == "claude-opus-5-5" and st.api_key() == "sk-ant-from-env"
+    assert st.setting(st.AI_MODEL) == "claude-opus-5-6" and st.api_key() == "sk-ant-from-env"
     assert st.check_password("second", st.password_hash())
     # Removing values
     st.save_secret(db, st.API_KEY, "")

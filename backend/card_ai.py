@@ -48,10 +48,11 @@ log = logging.getLogger("flow.card_ai")
 CATEGORIZE_PROMPT_VERSION = "cat-v1"
 INSIGHTS_PROMPT_VERSION = "ins-v3"
 BATCH_SIZE = 60
-DEFAULT_MODEL = "claude-sonnet-5-5"
+DEFAULT_MODEL = "claude-sonnet-5-6"
 # Models that accept server-side refusal fallback with fallbacks="default".
 # Claude Haiku 5.5 has no server-side fallback, so it is deliberately absent.
-_FALLBACK_MODELS = {"claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-fable-5", "claude-sonnet-5-5"}
+_FALLBACK_MODELS = {"claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-fable-5-2", "claude-fable-5-1",
+                    "claude-fable-5", "claude-sonnet-5-6", "claude-sonnet-5-5"}
 _FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 # Tasks whose model can be set on its own; anything else uses the model for every feature.
@@ -296,6 +297,9 @@ def fallback_kwargs(model: str) -> dict:
     return {"betas": [_FALLBACK_BETA], "fallbacks": "default"} if model in _FALLBACK_MODELS else {}
 
 
+BAD_REPLY = "The response was cut off or did not match the schema."
+
+
 def _call(client, system: str, payload: dict, output_format, effort: str, max_tokens: int,
           log_row: AiRequestLog | None = None, task: str | None = None):
     """One structured-output request, recorded on ``log_row``. Returns (parsed, usage, model_used)."""
@@ -310,13 +314,16 @@ def _call(client, system: str, payload: dict, output_format, effort: str, max_to
         **fallback_kwargs(model),
     )
     record_request(log_row, kwargs)
-    resp = client.beta.messages.parse(**kwargs)
+    try:
+        resp = client.beta.messages.parse(**kwargs)
+    except ValueError as exc:        # the SDK could not read the reply as the schema (cut-short JSON)
+        raise AiError(BAD_REPLY) from exc
     record_response(log_row, resp)
     if resp.stop_reason == "refusal":
         detail = getattr(getattr(resp, "stop_details", None), "explanation", None) or "request declined"
         raise AiError(f"The model declined the request: {detail}")
-    if resp.stop_reason == "max_tokens" or resp.parsed_output is None:
-        raise AiError("The response was cut off or did not match the schema.")
+    if resp.stop_reason in ("max_tokens", "schema_enforcement_failed") or resp.parsed_output is None:
+        raise AiError(BAD_REPLY)
     return resp.parsed_output, resp.usage, getattr(resp, "model", model)
 
 

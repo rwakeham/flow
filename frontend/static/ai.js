@@ -25,7 +25,7 @@ async function aiSend(url, method, body) {
   return d;
 }
 
-const AI_KNOWN_MODELS = ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5'];
+const AI_KNOWN_MODELS = ['claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-opus-5-6'];
 
 // A setting still set in .env wins while it is there: shown, not editable, with the way out.
 function aiEnvNote(s) {
@@ -83,7 +83,7 @@ async function aiRender() {
       </div>
       <datalist id="ai-models">${AI_KNOWN_MODELS.map(m => `<option value="${m}">`).join('')}</datalist>
       ${modelField('ai_model', 'Model for every feature', "Flow's default: " + status.default_model)}
-      ${modelField('ai_model_categorize', 'Model for merchant categorization only (a cheaper one such as claude-haiku-5-5 works well)', 'same as every feature: ' + every)}
+      ${modelField('ai_model_categorize', 'Model for merchant categorization only (a cheaper one such as a Haiku model works well)', 'same as every feature: ' + every)}
       ${modelField('ai_model_ask', 'Model for the Assistant only', 'same as every feature: ' + every)}
       <label class="f">Extra words to strip from merchant names before any AI call, comma-separated (family names printed in descriptions, for example)</label>
       <input type="text" id="ai-ai_redact" value="${aiH(st.ai_redact.value)}" placeholder="none" ${locked('ai_redact')} autocomplete="off">${aiEnvNote(st.ai_redact)}

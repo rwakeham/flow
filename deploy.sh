@@ -140,8 +140,12 @@ fi
 # ANTHROPIC_API_KEY likewise sets the key. Whether this is a first start: no database volume
 # yet (found by Compose's labels, as setup.sh does; the project name follows the directory).
 _PROJECT="${COMPOSE_PROJECT_NAME:-$(basename "$REPO_ROOT" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')}"
-_PG_VOLUMES="$(docker volume ls -q --filter "label=com.docker.compose.project=${_PROJECT}" \
-                 --filter "label=com.docker.compose.volume=pgdata" 2>/dev/null || true)"
+# A Docker that can't answer is not "no volume": say so instead of asking for a password.
+if ! _PG_VOLUMES="$(docker volume ls -q --filter "label=com.docker.compose.project=${_PROJECT}" \
+                      --filter "label=com.docker.compose.volume=pgdata")"; then
+  error "Could not list Docker volumes. Is Docker running, and may this user use it?"
+  exit 1
+fi
 _pw="$(_env_get FLOW_PASSWORD)"
 if [[ -z "$_pw" && -z "$_PG_VOLUMES" ]]; then
   error "No database yet and FLOW_PASSWORD is blank in .env: the first start needs a dashboard password."

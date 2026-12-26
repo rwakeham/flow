@@ -677,6 +677,7 @@ the proxy settings). For host state:
 | `FLOW_BACKUP_DAILY` | `1` (enabled) | Set to `0`/`false`/`no`/`off` to turn the daily backup off (Settings → Backups, `backup_daily`) |
 | `FLOW_BACKUP_KEEP` | `30` | Automatic backups kept, newest first; `0` keeps all (`backup_keep`, clamped 0..3650) |
 | `FLOW_BACKUP_HOUR` | `3` | UTC hour the daily backup is taken at or after (`backup_hour`, 0..23) |
+| `FLOW_FRONTEND_DIR` | `/app/frontend` | Tests only: where `main.py` finds the frontend, so `test_main.py` can import it outside the container |
 
 `.env.example` lists the four user-facing variables (`POSTGRES_PASSWORD`, `FLOW_PASSWORD`,
 `SECRET_KEY` blank, so a copied file can't deploy as is; `APP_PORT`), plus the optional ones commented out.
@@ -739,6 +740,12 @@ awkward passwords through `_env_set` / `_env_get` and, where `docker compose` is
   git via `.gitignore`. No script in this repo may stash, clean, or otherwise remove
   untracked files. It holds the passwords, the signing key and any API key: keep it mode 600
   (`setup.sh` does).
+
+### Standard deviations
+
+| Rule ID | Deviation | Why | Reviewed |
+|---|---|---|---|
+| hygiene.bind-mount-owner | `./frontend` is bind-mounted but not created by `deploy.sh`, and its contents are tracked | It is source, created by `git checkout` as the deploying user and never by the Docker daemon, so it can't end up root-owned; mounted `:ro`, so the container can't change its ownership either | 2026-12-26 |
 
 ## Releases
 

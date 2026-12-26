@@ -210,6 +210,13 @@ _port_free() {
   ! (ss -tlnH 2>/dev/null || netstat -tln 2>/dev/null) | grep -E ":$1\b" >/dev/null
 }
 
+# Whether this project's own running container is what holds the port, so a re-run
+# doesn't take the app's own port for someone else's. False when it isn't running.
+_port_is_ours() {
+  docker ps --filter "label=com.docker.compose.project=${PROJECT}" --format '{{.Ports}}' 2>/dev/null \
+    | grep -E ":$1->" >/dev/null
+}
+
 _next_free_port() {
   local p="${1:-8000}"
   while ! _port_free "$p"; do
@@ -221,6 +228,8 @@ _next_free_port() {
 if [ -n "$EXISTING_PORT" ]; then
   if _port_free "$EXISTING_PORT"; then
     success "APP_PORT=${EXISTING_PORT} is free — keeping it"
+  elif _port_is_ours "$EXISTING_PORT"; then
+    success "APP_PORT=${EXISTING_PORT} is in use by this app — keeping it"
   else
     warn "Configured port ${EXISTING_PORT} is already in use"
     SUGGESTED=$(_next_free_port "$EXISTING_PORT")

@@ -746,6 +746,7 @@ awkward passwords through `_env_set` / `_env_get` and, where `docker compose` is
 | Rule ID | Deviation | Why | Reviewed |
 |---|---|---|---|
 | hygiene.bind-mount-owner | `./frontend` is bind-mounted but not created by `deploy.sh`, and its contents are tracked | It is source, created by `git checkout` as the deploying user and never by the Docker daemon, so it can't end up root-owned; mounted `:ro`, so the container can't change its ownership either | 2026-12-26 |
+| struct.app-version | `VERSION` is `backend/VERSION`, not at the repository root | The image builds from `./backend`, so that is the copy the app and the release workflow read; `deploy.sh` reads and prints it. One number, one place | 2026-12-26 |
 
 ## Releases
 

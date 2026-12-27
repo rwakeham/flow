@@ -8,7 +8,12 @@ this repo's settings, and case 5b (placeholder secrets) is Flow's own. Run it wi
 
 Each case copies the real deploy.sh into a throwaway directory (a git checkout with a
 bare origin, or no git at all), puts `docker`, `curl` and `sleep` shims first on PATH,
-and runs it. Nothing is built, started or pushed anywhere real. The cases pin the rules
+and runs it. Nothing is built, started or pushed anywhere real. `sudo` is shimmed to run
+its command without privilege and with the shims still first (the real one resets PATH,
+so `sudo docker compose up` would reach the real docker), and `systemctl`, `service`,
+`ssh`, `scp`, `rsync` and `crontab` do nothing. That is the whole list: a deploy.sh that
+acts on the host some other way (a command by absolute path, a write outside the repo)
+does it for real here, so read the script before the first run. The cases pin the rules
 whose plausible-looking wrong implementation passes a grep:
 
 - git.hands-off: deploy.sh deploys the checkout as it is. It must not fetch, merge,
@@ -74,7 +79,8 @@ def check(name, condition, detail=""):
 
 def make_shims(fail_build=False, git_log=None):
     """docker logs its arguments and succeeds; curl prints CURL_OUTPUT; sleep returns
-    at once, so a health check that never passes fails the case in milliseconds.
+    at once, so a health check that never passes fails the case in milliseconds. sudo
+    runs its command unprivileged under these shims, and the host-only tools do nothing.
     With git_log, a git wrapper records every git call before running the real one."""
     bindir = tempfile.mkdtemp(dir=ROOT, prefix="bin-")
     log = os.path.join(bindir, "docker.log")
@@ -88,7 +94,17 @@ def make_shims(fail_build=False, git_log=None):
         f.write(f"#!/bin/sh\necho '{CURL_OUTPUT}'\n")
     with open(f"{bindir}/sleep", "w") as f:
         f.write("#!/bin/sh\nexit 0\n")
-    names = ["docker", "curl", "sleep"]
+    # The real sudo resets PATH, which would carry `sudo docker …` past the docker shim.
+    with open(f"{bindir}/sudo", "w") as f:
+        f.write('#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  case "$1" in\n'
+                '    -u|-g|-C|-D|-h|-p|-r|-t|-T|-U) shift 2 ;;\n    --) shift; break ;;\n'
+                '    -*) shift ;;\n    *=*) export "$1"; shift ;;\n    *) break ;;\n  esac\ndone\n'
+                '[ $# -eq 0 ] && exit 0\nexec "$@"\n')
+    host_only = ["systemctl", "service", "ssh", "scp", "rsync", "crontab"]
+    for name in host_only:
+        with open(f"{bindir}/{name}", "w") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+    names = ["docker", "curl", "sleep", "sudo", *host_only]
     if git_log:
         real = shutil.which("git")
         with open(f"{bindir}/git", "w") as f:
@@ -213,7 +229,7 @@ def main():
         for script in scripts:
             bad = [l.strip() for l in open(os.path.join(REPO, script))
                    if not l.lstrip().startswith("#")
-                   and (re.match(r"^\s*\w+=\$\(.*\bgrep\b", l) or re.search(r"<\s*<\(.*\bgrep\b", l))
+                   and (re.match(r'^\s*\w+="?\$\(.*\bgrep\b', l) or re.search(r"<\s*<\(.*\bgrep\b", l))
                    and "||" not in l]
             ok &= check(f"2. {script} has no unguarded grep read", not bad, "; ".join(bad))
 
